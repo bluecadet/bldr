@@ -18,9 +18,10 @@ var __classPrivateFieldGet = (this && this.__classPrivateFieldGet) || function (
     if (typeof state === "function" ? receiver !== state || !f : !state.has(receiver)) throw new TypeError("Cannot read private member from an object whose class did not declare it");
     return kind === "m" ? f : kind === "a" ? f.call(receiver) : f ? f.value : state.get(receiver);
 };
-var _BldrConfig_instances, _BldrConfig_fg, _BldrConfig_loadConfig, _BldrConfig_createProcessConfig, _BldrConfig_setProcessSrc, _BldrConfig_handleProcessGroup, _BldrConfig_createSrcDestObject, _BldrConfig_handleSDC, _BldrConfig_addSdcAssetDependency, _BldrConfig_handleSDCType, _BldrConfig_buildProviderConfig, _BldrConfig_setEsBuildConfig, _BldrConfig_setRollupConfig, _BldrConfig_setEslintConfig, _BldrConfig_setSassConfig, _BldrConfig_setStylelintConfig, _BldrConfig_setBiomeConfig;
+var _BldrConfig_instances, _BldrConfig_fg, _BldrConfig_loadConfig, _BldrConfig_createProcessConfig, _BldrConfig_setProcessSrc, _BldrConfig_handleProcessGroup, _BldrConfig_cwdPattern, _BldrConfig_createSrcDestObject, _BldrConfig_handleSDC, _BldrConfig_addSdcAssetDependency, _BldrConfig_handleSDCType, _BldrConfig_buildProviderConfig, _BldrConfig_setEsBuildConfig, _BldrConfig_setRollupConfig, _BldrConfig_setEslintConfig, _BldrConfig_setSassConfig, _BldrConfig_setStylelintConfig, _BldrConfig_setBiomeConfig;
 import { BldrSettings } from "./BldrSettings.js";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { logAction, logError, logWarn } from "./utils/loggers.js";
 import { createRequire } from 'node:module';
 import { deepMerge } from "./utils/deepMerge.js";
@@ -156,7 +157,7 @@ export class BldrConfig {
     addFileToAssetGroup(file_1, key_1) {
         return __awaiter(this, arguments, void 0, function* (file, key, isSDC = false, dest = null, isSDCAssetDependency = false) {
             const group = isSDC ? this.sdcProcessAssetGroups : isSDCAssetDependency ? this.sdcAssetDependencies : this.processAssetGroups;
-            const localFile = file.replace(`${process.cwd()}/`, '');
+            const localFile = path.relative(process.cwd(), file);
             const destPath = dest ? dest : path.dirname(file);
             if (!(group === null || group === void 0 ? void 0 : group[key])) {
                 group[key] = {};
@@ -194,7 +195,7 @@ _BldrConfig_fg = new WeakMap(), _BldrConfig_instances = new WeakSet(), _BldrConf
         var _a;
         // Load bldr config file
         try {
-            const config = yield import(this.bldrSettings.configFilePath);
+            const config = yield import(pathToFileURL(this.bldrSettings.configFilePath).href);
             this.userConfig = config.default;
         }
         catch (error) {
@@ -202,7 +203,7 @@ _BldrConfig_fg = new WeakMap(), _BldrConfig_instances = new WeakSet(), _BldrConf
             logError('bldr', `Missing required ${this.bldrSettings.configFileName} file`, { throwError: true, exit: true });
         }
         try {
-            const localConfig = yield import(this.bldrSettings.localConfigFilePath);
+            const localConfig = yield import(pathToFileURL(this.bldrSettings.localConfigFilePath).href);
             this.localConfig = localConfig.default;
             // biome-ignore lint/correctness/noUnusedVariables: error required by TS
         }
@@ -263,7 +264,7 @@ _BldrConfig_fg = new WeakMap(), _BldrConfig_instances = new WeakSet(), _BldrConf
             return;
         }
         for (const p of this.processSrc[key]) {
-            const files = __classPrivateFieldGet(this, _BldrConfig_fg, "f").sync([`${path.join(process.cwd(), p.src)}`]);
+            const files = __classPrivateFieldGet(this, _BldrConfig_fg, "f").sync([__classPrivateFieldGet(this, _BldrConfig_instances, "m", _BldrConfig_cwdPattern).call(this, p.src)]);
             if (files && files.length > 0) {
                 for (const file of files) {
                     this.chokidarIgnorePathsArray.push(path.resolve(p.dest));
@@ -272,6 +273,8 @@ _BldrConfig_fg = new WeakMap(), _BldrConfig_instances = new WeakSet(), _BldrConf
             }
         }
     });
+}, _BldrConfig_cwdPattern = function _BldrConfig_cwdPattern(src) {
+    return path.posix.join(__classPrivateFieldGet(this, _BldrConfig_fg, "f").convertPathToPattern(process.cwd()), src);
 }, _BldrConfig_createSrcDestObject = function _BldrConfig_createSrcDestObject(src, dest) {
     return {
         src: src, //path.join(process.cwd(), src),
@@ -288,7 +291,7 @@ _BldrConfig_fg = new WeakMap(), _BldrConfig_instances = new WeakSet(), _BldrConf
         this.sdcAssetSubDirectory = ((_b = this.userConfig.sdc) === null || _b === void 0 ? void 0 : _b.assetSubDirectory) || 'assets';
         this.isSDC = true;
         for (const sdcDir of this.sdcPaths) {
-            const sdcFilePath = path.join(process.cwd(), sdcDir);
+            const sdcFilePath = __classPrivateFieldGet(this, _BldrConfig_instances, "m", _BldrConfig_cwdPattern).call(this, sdcDir);
             if ((_c = this.userConfig) === null || _c === void 0 ? void 0 : _c.watchPaths) {
                 this.chokidarWatchArray.push(sdcDir);
             }
@@ -315,7 +318,7 @@ _BldrConfig_fg = new WeakMap(), _BldrConfig_instances = new WeakSet(), _BldrConf
         var _a, _b, _c;
         if ((_c = (_b = (_a = this.userConfig) === null || _a === void 0 ? void 0 : _a.sdc) === null || _b === void 0 ? void 0 : _b.assetDependencies) === null || _c === void 0 ? void 0 : _c[key]) {
             for (const dep of this.userConfig.sdc.assetDependencies[key]) {
-                const files = __classPrivateFieldGet(this, _BldrConfig_fg, "f").sync([`${path.join(process.cwd(), dep.src)}`]);
+                const files = __classPrivateFieldGet(this, _BldrConfig_fg, "f").sync([__classPrivateFieldGet(this, _BldrConfig_instances, "m", _BldrConfig_cwdPattern).call(this, dep.src)]);
                 if (files && files.length > 0) {
                     for (const file of files) {
                         this.chokidarIgnorePathsArray.push(path.resolve(dep.dest));
@@ -359,7 +362,8 @@ _BldrConfig_fg = new WeakMap(), _BldrConfig_instances = new WeakSet(), _BldrConf
         if (jsExists || cssExists) {
             yield __classPrivateFieldGet(this, _BldrConfig_instances, "m", _BldrConfig_setBiomeConfig).call(this);
         }
-        if (((_g = this.userConfig) === null || _g === void 0 ? void 0 : _g.browsersync) && !this.userConfig.browsersync.disable) {
+        // Always copy user settings (incl. `disable: true`) so BrowsersyncProvider can see the flag
+        if ((_g = this.userConfig) === null || _g === void 0 ? void 0 : _g.browsersync) {
             this.browsersync = Object.assign({ disable: false, instanceName: `bldr-${Math.floor(Math.random() * 1000)}` }, this.userConfig.browsersync);
         }
     });

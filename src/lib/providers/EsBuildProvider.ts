@@ -97,7 +97,8 @@ export class EsBuildProvider {
       logSuccess('esbuild', `${fileName} processed`, ((stop - start) / 1000));
 
     } catch (error) {
-      // General error caught
+      // General error caught. Exit code only matters for `dev --once`; watch keeps running.
+      process.exitCode = 1;
       const toBailOrNotToBail = this.bldrConfig.isDev ? {} : { throwError: true, exit: true };
       logError(`esbuild`, `General error:`, {});
       logError(`esbuild`, `${error}`, toBailOrNotToBail);

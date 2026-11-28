@@ -17,6 +17,7 @@ import { BldrConfig } from '../BldrConfig.js';
 import { ESLint } from 'eslint';
 import { dashPadFromString, logAction, logError } from '../utils/loggers.js';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 export class EslintProvider {
@@ -104,7 +105,7 @@ _EslintProvider_instances = new WeakSet(), _EslintProvider_setEsLintPaths = func
         // Check if eslint.config.js exists in the project root, and use files from config if defined
         const eslintConfigPath = path.join(process.cwd(), 'eslint.config.js');
         if (fs.existsSync(eslintConfigPath)) {
-            const configFile = yield import(eslintConfigPath);
+            const configFile = yield import(pathToFileURL(eslintConfigPath).href);
             for (const c of configFile.default) {
                 if (c === null || c === void 0 ? void 0 : c.files) {
                     for (const file of c.files) {

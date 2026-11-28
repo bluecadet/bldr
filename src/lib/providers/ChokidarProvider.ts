@@ -135,7 +135,7 @@ export class ChokidarProvider {
           }
           if ( this.bldrConfig?.sdcAssetDependencies?.sass ) {
             for (const dep in this.bldrConfig.sdcAssetDependencies.sass) {
-              await this.Postcss.buildAssetGroup(this.bldrConfig.sdcAssetDependencies.css[dep]);
+              await this.Sass?.buildAssetGroup(this.bldrConfig.sdcAssetDependencies.sass[dep]);
             }
           }
           logGrayText(this.SDCAssetDepDoneMessage);
@@ -165,7 +165,7 @@ export class ChokidarProvider {
           }
           if ( this.bldrConfig?.sdcAssetDependencies?.sass ) {
             for (const dep in this.bldrConfig.sdcAssetDependencies.sass) {
-              await this.Postcss.buildAssetGroup(this.bldrConfig.sdcAssetDependencies.css[dep]);
+              await this.Sass?.buildAssetGroup(this.bldrConfig.sdcAssetDependencies.sass[dep]);
             }
           }
           logGrayText(this.SDCAssetDepDoneMessage);

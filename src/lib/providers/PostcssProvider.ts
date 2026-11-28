@@ -178,6 +178,8 @@ export class PostcssProvider {
       return true;
   
     } catch(err: any) {
+      // Exit code only matters for `dev --once`; watch keeps running.
+      process.exitCode = 1;
 
       if ( err?.file ) {
         // Postcss error messaging
