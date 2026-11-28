@@ -103,7 +103,8 @@ export class SassProvider {
                 logSuccess('sass', `${filename} processed`, ((stop - start) / 1000));
             }
             catch (error) {
-                // General error caught
+                // General error caught. Exit code only matters for `dev --once`; watch keeps running.
+                process.exitCode = 1;
                 const toBailOrNotToBail = this.bldrConfig.isDev ? {} : { throwError: true, exit: true };
                 logError('sass', 'General error:', {});
                 logError('sass', `${error}`, toBailOrNotToBail);

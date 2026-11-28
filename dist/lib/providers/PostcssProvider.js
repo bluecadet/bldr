@@ -112,6 +112,7 @@ export class PostcssProvider {
                 }
                 catch (err) {
                     // Error if can't write file
+                    process.exitCode = 1;
                     logError(`postcss`, `error writing ${fileName} to ${dest}`, {});
                     logError(`postcss`, `${err}`, toBailOrNotToBail);
                     return false;
@@ -124,6 +125,7 @@ export class PostcssProvider {
                         }
                         catch (err) {
                             // Error if can't write file
+                            process.exitCode = 1;
                             logError(`postcss`, `error writing ${fileName} map file to ${dest}`, {});
                             logError(`postcss`, `${err}`, toBailOrNotToBail);
                             return false;
@@ -138,6 +140,8 @@ export class PostcssProvider {
                 return true;
             }
             catch (err) {
+                // Exit code only matters for `dev --once`; watch keeps running.
+                process.exitCode = 1;
                 if (err === null || err === void 0 ? void 0 : err.file) {
                     // Postcss error messaging
                     logPostCssErrorMessage(err, {});

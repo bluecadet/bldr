@@ -85,7 +85,7 @@ const createBldrLocalConfig = async () => {
 
   
 
-  const content = `import { bldrLocalConfig } from "@bluecadet/bldr";
+  const content = `import { bldrLocalConfig } from "@bluecadet/bldr/config";
 
 export default bldrLocalConfig(${JSON.stringify(config, null, 2)})`;
 

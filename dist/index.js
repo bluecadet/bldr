@@ -20,7 +20,7 @@ const handleLint = (commandOptions) => __awaiter(void 0, void 0, void 0, functio
 });
 const bldrCLI = new Command();
 bldrCLI
-    .description('Configurable build tool for css, sass, js and images')
+    .description('Configurable build tool for css, sass and js')
     .option('-e, --env <name>', 'env key name from config');
 bldrCLI
     .command('dev')

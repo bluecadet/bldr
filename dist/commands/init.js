@@ -76,7 +76,7 @@ const createBldrLocalConfig = () => __awaiter(void 0, void 0, void 0, function* 
             config.browsersync.proxy = localPrompt.proxyUrl;
         }
     }
-    const content = `import { bldrLocalConfig } from "@bluecadet/bldr";
+    const content = `import { bldrLocalConfig } from "@bluecadet/bldr/config";
 
 export default bldrLocalConfig(${JSON.stringify(config, null, 2)})`;
     try {

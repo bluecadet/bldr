@@ -2,6 +2,7 @@ import type { CommandSettings } from "./@types/commandSettings";
 import type { BldrEsBuildSettings, BldrEsLintSettings, BldrRollupSettings, BldrSassSettings, BldrStyleLintSettings, BldrBiomeSettings, ConfigSettings, ProcessAsset, ProcessKey, AssetObject, ProcessAssetGroup, browsersyncSettings } from "./@types/configTypes";
 import { BldrSettings } from "./BldrSettings.js";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { logAction, logError, logWarn } from "./utils/loggers.js";
 import { createRequire } from 'node:module';
 import { deepMerge } from "./utils/deepMerge.js";
@@ -218,7 +219,7 @@ export class BldrConfig {
   async #loadConfig(): Promise<void> {
     // Load bldr config file
     try {
-      const config = await import(this.bldrSettings.configFilePath);  
+      const config = await import(pathToFileURL(this.bldrSettings.configFilePath).href);
       this.userConfig = config.default;
     } catch (error) {
       console.log(error);
@@ -227,7 +228,7 @@ export class BldrConfig {
 
 
     try {
-      const localConfig = await import(this.bldrSettings.localConfigFilePath);  
+      const localConfig = await import(pathToFileURL(this.bldrSettings.localConfigFilePath).href);
       this.localConfig = localConfig.default;
     // biome-ignore lint/correctness/noUnusedVariables: error required by TS
     } catch (error) {
@@ -319,7 +320,7 @@ export class BldrConfig {
     }
 
     for (const p of this.processSrc[key]) {
-      const files = this.#fg.sync([`${path.join(process.cwd(), p.src)}`]);
+      const files = this.#fg.sync([this.#cwdPattern(p.src)]);
 
       if (files && files.length > 0) {
         for (const file of files) {
@@ -333,12 +334,23 @@ export class BldrConfig {
 
 
   /**
+   * @method cwdPattern
+   * @description Join a user glob onto cwd as a fast-glob pattern. fast-glob needs forward
+   * slashes, so cwd is converted (Windows backslashes would otherwise be read as escapes).
+   */
+  #cwdPattern(src: string): string {
+    return path.posix.join(this.#fg.convertPathToPattern(process.cwd()), src);
+  }
+
+
+
+  /**
    * @method addFileToAssetGroup
    * @description add a file an asset group
    */
   async addFileToAssetGroup(file: string, key: ProcessKey, isSDC = false, dest: string | null = null, isSDCAssetDependency = false): Promise<void> {
     const group = isSDC ? this.sdcProcessAssetGroups : isSDCAssetDependency ? this.sdcAssetDependencies : this.processAssetGroups;
-    const localFile = file.replace(`${process.cwd()}/`, '');
+    const localFile = path.relative(process.cwd(), file);
     const destPath = dest ? dest : path.dirname(file);
 
     if ( !group?.[key] ) {
@@ -384,7 +396,7 @@ export class BldrConfig {
     this.isSDC                = true;
 
     for (const sdcDir of this.sdcPaths) {
-      const sdcFilePath = path.join(process.cwd(), sdcDir);
+      const sdcFilePath = this.#cwdPattern(sdcDir);
 
       if ( this.userConfig?.watchPaths ) {
         this.chokidarWatchArray.push(sdcDir);
@@ -419,7 +431,7 @@ export class BldrConfig {
   async #addSdcAssetDependency(key: ProcessKey) {
     if ( this.userConfig?.sdc?.assetDependencies?.[key] ) {
       for (const dep of this.userConfig.sdc.assetDependencies[key]) {
-        const files = this.#fg.sync([`${path.join(process.cwd(), dep.src)}`]);
+        const files = this.#fg.sync([this.#cwdPattern(dep.src)]);
 
         if (files && files.length > 0) {
           for (const file of files) {
@@ -488,7 +500,8 @@ export class BldrConfig {
       await this.#setBiomeConfig(); 
     }
 
-    if ( this.userConfig?.browsersync && !this.userConfig.browsersync.disable ) {
+    // Always copy user settings (incl. `disable: true`) so BrowsersyncProvider can see the flag
+    if ( this.userConfig?.browsersync ) {
       this.browsersync = {
         disable: false,
         instanceName: `bldr-${Math.floor(Math.random() * 1000)}`,

@@ -149,6 +149,7 @@ export class PostcssProvider {
         fs.writeFileSync(path.join(dest, writeFileName), postCssResult.css);
       } catch (err) {
         // Error if can't write file
+        process.exitCode = 1;
         logError(`postcss`, `error writing ${fileName} to ${dest}`, {});
         logError(`postcss`, `${err}`, toBailOrNotToBail);
         return false;
@@ -161,6 +162,7 @@ export class PostcssProvider {
             fs.writeFileSync(`${path.join(dest, writeFileName)}.map`, postCssResult.map.toString())
           } catch (err) {
             // Error if can't write file
+            process.exitCode = 1;
             logError(`postcss`, `error writing ${fileName} map file to ${dest}`, {});
             logError(`postcss`, `${err}`, toBailOrNotToBail);
             return false;
@@ -178,6 +180,8 @@ export class PostcssProvider {
       return true;
   
     } catch(err: any) {
+      // Exit code only matters for `dev --once`; watch keeps running.
+      process.exitCode = 1;
 
       if ( err?.file ) {
         // Postcss error messaging
