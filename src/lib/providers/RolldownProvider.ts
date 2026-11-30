@@ -1,5 +1,5 @@
 import { rolldown } from 'rolldown';
-import type { InputOptions, OutputOptions } from 'rolldown';
+import type { InputOptions, OutputOptions, RolldownPlugin } from 'rolldown';
 import fs from 'node:fs';
 import path from 'node:path';
 import { BldrConfig } from '../BldrConfig.js';
@@ -7,6 +7,22 @@ import type { ProcessAsset } from '../@types/configTypes.js';
 import { ensureDirectory } from '../utils/ensureDirectory.js';
 import { checkOutputPath } from '../utils/checkOutputPath.js';
 import { logAction, logError, logSuccess } from '../utils/loggers.js';
+
+/** Check every file Rolldown is about to write, wherever the final output options put it */
+const guardOutputPaths: RolldownPlugin = {
+  name: 'bldr:guard-output-paths',
+  generateBundle: {
+    order: 'post',
+    async handler(options, bundle) {
+      const dir = options.dir ?? path.dirname(options.file ?? '.');
+      for (const fileName of Object.keys(bundle)) {
+        const target = path.resolve(dir, fileName);
+        await ensureDirectory(path.dirname(target));
+        checkOutputPath(target);
+      }
+    },
+  },
+};
 
 /**
  * Bundles js for both `dev` and `build`, so both produce the same code; only minify
@@ -98,29 +114,17 @@ export class RolldownProvider {
         if ( isDev || sdc.minify === false ) output.minify = false;
       }
 
-      // Generate in memory and write each file ourselves, so every output (the bundle, an external
-      // sourcemap wherever sourcemapFileNames puts it, plugin-emitted assets) passes checkOutputPath.
-      // This writes exactly what bundle.write() would.
+      // Last generateBundle hook: sees the final output options (after any plugin's outputOptions
+      // hook) and every file about to be written, including external maps and plugin-emitted
+      // assets. Throwing here stops bundle.write() before anything reaches disk, and plugins keep
+      // their normal write lifecycle (writeBundle, closeBundle).
+      output.plugins = [output.plugins, guardOutputPaths];
+
       const bundle = await rolldown(input);
-      let files;
       try {
-        ({ output: files } = await bundle.generate(output));
+        await bundle.write(output);
       } finally {
         await bundle.close();
-      }
-
-      const outputs = files.map((item) => ({
-        target: path.join(path.dirname(file), item.fileName),
-        content: item.type === 'chunk' ? item.code : item.source,
-      }));
-
-      // Check everything before writing anything, so a refused path leaves no partial output
-      for (const { target } of outputs) {
-        await ensureDirectory(path.dirname(target));
-        checkOutputPath(target);
-      }
-      for (const { target, content } of outputs) {
-        fs.writeFileSync(target, content);
       }
 
       logSuccess('rolldown', `${filename} processed`, (Date.now() - start) / 1000);

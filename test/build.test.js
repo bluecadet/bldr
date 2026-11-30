@@ -380,6 +380,31 @@ describe('output paths: a repo cannot redirect writes through symlinks', () => {
     assert.equal(fs.readFileSync(ctx.victim, 'utf8'), 'original');
   });
 
+  it('keeps the plugin write lifecycle: outputOptions can move the bundle, writeBundle still runs', (t) => {
+    const dir = setup('basic');
+    t.after(() => cleanup(dir));
+    fs.writeFileSync(path.join(dir, 'bldr.config.js'), `
+      import fs from 'node:fs';
+      import { bldrConfig } from '@bluecadet/bldr/config';
+      const move = {
+        name: 'move',
+        outputOptions(o) { return { ...o, file: 'public/app.js' }; },
+        writeBundle(o, bundle) { fs.writeFileSync('public/manifest.txt', Object.keys(bundle).join(',')); },
+      };
+      export default bldrConfig({
+        js: [{ src: 'src/js/*.js', dest: 'dist/js/' }],
+        rolldown: { plugins: [move] },
+        browsersync: { disable: true },
+      });
+    `);
+
+    const r = bldr(dir, 'build');
+    assert.equal(r.code, 0, r.out);
+    assert.ok(exists(dir, 'public/app.js'), 'bundle written where the plugin moved it');
+    assert.ok(!exists(dir, 'dist/js/main.js'), 'not at the original path');
+    assert.equal(read(dir, 'public/manifest.txt'), 'app.js');
+  });
+
   it('warns, but still builds, when an output directory resolves outside the project', (t) => {
     const dist = path.join(ctx.outside, 'dist');
     fs.mkdirSync(dist, { recursive: true });
