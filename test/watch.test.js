@@ -217,6 +217,7 @@ export default bldrConfig({
   watchPaths: ['src'],
   browsersync: { disable: true },
   onChange: async (file) => {
+    fs.writeFileSync('hook-started', '');
     const seen = fs.readFileSync(file, 'utf8').includes('.lint-two') ? 'two' : 'one';
     await new Promise((r) => setTimeout(r, 300));
     fs.appendFileSync('seen.log', seen + '\\n');
@@ -233,13 +234,29 @@ export default bldrConfig({
     cleanup(ctx.dir);
   });
 
-  it('runs the hook on a save that lands while it is still checking the previous one', async () => {
+  const outputHas = (token) => { try { return read(ctx.dir, 'dist/css/main.css').includes(token); } catch { return false; } };
+
+  it('lints and builds a second save that chokidar drops (within its 50ms change throttle)', async () => {
     append(ctx.dir, 'src/css/main.css', '\n.lint-one { color: red; }\n');
-    await new Promise((r) => setTimeout(r, 50)); // second save while the hook is mid-run
+    ctx.afterFirstEdit = read(ctx.dir, 'src/css/main.css'); // what the hook checks first
+    // Save again the moment the hook starts: within 50ms of the first event, so chokidar
+    // drops this save's event entirely. Only bldr re-checking the file can catch it.
+    const started = Date.now();
+    while (!exists(ctx.dir, 'hook-started') && Date.now() - started < 10_000) {
+      await new Promise((r) => setTimeout(r, 2));
+    }
     append(ctx.dir, 'src/css/main.css', '\n.lint-two { color: red; }\n');
     const sawLatest = await waitFor(() => {
       try { return read(ctx.dir, 'seen.log').split('\n').includes('two'); } catch { return false; }
     }, 10_000);
     assert.ok(sawLatest, `hook never checked the latest save:\n${(() => { try { return read(ctx.dir, 'seen.log'); } catch { return ''; } })()}`);
+    assert.ok(await waitFor(() => outputHas('.lint-two')), `latest save was not built:\n${ctx.dev.output()}`);
+  });
+
+  it('rebuilds when a file is reverted to content the hook already checked', async () => {
+    await new Promise((r) => setTimeout(r, 1_000)); // let the previous test's work settle
+    write(ctx.dir, 'src/css/main.css', ctx.afterFirstEdit); // undo only the second edit
+    assert.ok(await waitFor(() => outputHas('.lint-one') && !outputHas('.lint-two')),
+      `output still reflects the undone edit:\n${read(ctx.dir, 'dist/css/main.css')}`);
   });
 });

@@ -28,8 +28,10 @@ export class ChokidarProvider {
   private Postcss: PostcssProvider;
   private Sass: SassProvider;
   private Browsersync: BrowsersyncProvider;
-  /** File content each onChange hook run left behind, keyed by absolute path */
-  private hookResults = new Map<string, string | null>();
+  /** Content the onChange hook last ran on, keyed by absolute path */
+  private hookRanOn = new Map<string, string | null>();
+  /** Content of the changed file when its last rebuild started, keyed by absolute path */
+  private builtFrom = new Map<string, string | null>();
   /** Tail of each file's change queue, keyed by absolute path */
   private changeQueue = new Map<string, Promise<void>>();
   private SDCAssetDepBuildMessage: string = '[building sdc dependency assets]';
@@ -124,9 +126,9 @@ export class ChokidarProvider {
       const output = `${error?.stdout ?? ''}${error?.stderr ?? ''}`.trim();
       logWarn('onChange', output || `${error}`);
     } finally {
-      // Remember the content this hook ran on. Anything different (a save that landed while
-      // it ran, or a formatter's changes) gets its own hook run; identical rewrites are skipped.
-      this.hookResults.set(file, processed);
+      // Anything different (a save that landed while it ran, or a formatter's changes) gets
+      // its own hook run later; identical rewrites don't.
+      this.hookRanOn.set(file, processed);
     }
   }
 
@@ -147,19 +149,6 @@ export class ChokidarProvider {
 
     // POSIX: the path is a positional argument ("$1"), so the shell never parses it
     return execFileAsync('/bin/sh', ['-c', `${command} "$1"`, 'onChange', file]);
-  }
-
-
-  /**
-   * @method #isHookEcho
-   * @description True when the file still holds exactly the content the onChange hook last
-   * ran on (and that was rebuilt), i.e. the event is a hook rewriting identical bytes.
-   * Stops hooks that always rewrite files from looping. Any new content, from the user or
-   * from a formatter's changes, runs the hook again; an idempotent formatter then settles.
-   */
-  #isHookEcho(filepath: string): boolean {
-    const file = path.resolve(filepath);
-    return this.hookResults.has(file) && this.hookResults.get(file) === this.#readOrNull(file);
   }
 
 
@@ -202,14 +191,18 @@ export class ChokidarProvider {
    * @method #changeFile
    * @description Queue a change: events for the same file run one at a time (hook, then
    * rebuild), so a slow onChange hook never overlaps itself or overwrites a newer save.
-   * Each queued event re-checks against the previous hook's result, so a hook's own write
-   * is skipped and a real edit still runs. Different files still build in parallel.
+   * Different files still build in parallel. Afterwards the file is re-checked: chokidar
+   * drops change events that land within 50ms of the previous one, so a save made while
+   * we worked may have no event of its own.
    */
   #changeFile(filepath: string): Promise<void> {
     const key  = path.resolve(filepath);
     const prev = this.changeQueue.get(key) ?? Promise.resolve();
     const run  = prev
       .then(() => this.#handleChange(filepath))
+      .then(() => {
+        if ( this.#isStale(key) ) this.#changeFile(filepath);
+      })
       .catch((error) => logWarn('bldr', `${error}`));
 
     this.changeQueue.set(key, run);
@@ -218,6 +211,19 @@ export class ChokidarProvider {
     });
 
     return run;
+  }
+
+
+  /**
+   * @method #isStale
+   * @description True when a rebuilt file's content no longer matches what was last built
+   * (or, with an onChange hook, what the hook last ran on).
+   */
+  #isStale(file: string): boolean {
+    if ( !this.builtFrom.has(file) ) return false;
+    const now = this.#readOrNull(file);
+    const hook = this.bldrConfig.userConfig?.onChange;
+    return now !== this.builtFrom.get(file) || Boolean(hook && now !== this.hookRanOn.get(file));
   }
 
 
@@ -246,8 +252,22 @@ export class ChokidarProvider {
     }
 
     if ( REBUILD_EXTENSIONS.includes(ext) ) {
-      if ( this.#isHookEcho(filepath) ) return;
-      await this.#runOnChange(filepath);
+      const file = path.resolve(filepath);
+
+      if ( this.bldrConfig.userConfig?.onChange ) {
+        // Run the hook only on content it hasn't seen (an identical rewrite is its own echo)
+        if ( this.#readOrNull(file) !== this.hookRanOn.get(file) ) {
+          await this.#runOnChange(filepath);
+        }
+
+        // Skip the rebuild only if the output already reflects exactly this content. Without
+        // a hook every event rebuilds, so `touch` still forces a rebuild.
+        if ( this.builtFrom.has(file) && this.#readOrNull(file) === this.builtFrom.get(file) ) {
+          return;
+        }
+      }
+
+      this.builtFrom.set(file, this.#readOrNull(file));
     }
 
     // Process css files
