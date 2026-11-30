@@ -1,6 +1,4 @@
-import type { InputOptions, OutputOptions } from "rollup";
-import { RollupBabelInputPluginOptions } from "@rollup/plugin-babel";
-import type { Options as SWCOptions } from '@swc/core';
+import type { InputOptions, ModuleFormat, OutputOptions, RolldownPluginOption } from "rolldown";
 
 
 /**
@@ -14,8 +12,11 @@ export interface ConfigSettings {
   reloadExtensions?: string[];
   env?: EnvObject;
   sdc?: BldrSDCSettings;
-  esBuild?: BldrEsBuildSettings;
+  rolldown?: BldrRolldownSettings;
+  /** @deprecated renamed to `rolldown` in bldr 3 */
   rollup?: BldrRollupSettings;
+  /** @deprecated bldr 3 uses Rolldown for dev builds; esbuild options are ignored */
+  esBuild?: unknown;
   eslint?: BldrEsLintSettings;
   stylelint?: BldrStyleLintSettings;
   biome?: BldrBiomeSettings;
@@ -78,93 +79,63 @@ export interface PostCSSSettings {
 
 
 
-export interface BldrEsBuildSettings {
+export interface BldrRolldownSettings {
   /**
-   * @description EsBuild native to bldr
+   * @description Rolldown input options: https://rolldown.rs/reference/Interface.InputOptions
+   * `input` is set by bldr. Default: `{ transform: { target: 'es2022' } }`.
+   * Lower the JS target with `transform.target` (e.g. 'es2015'); below ES2015 needs a SWC/Babel plugin.
    */
-  plugins?: [string, any][];
+  inputOptions?: InputOptions;
 
   /**
-   * @description Override EsBuild plugins native to bldr
+   * @description Rolldown output options: https://rolldown.rs/reference/Interface.OutputOptions
+   * `file` is set by bldr. Defaults: `format: 'iife'`; `minify` on for build, off for dev;
+   * `sourcemap` on for dev, off for build.
    */
-  overridePlugins?: boolean;
+  outputOptions?: OutputOptions;
+
+  /**
+   * @description Rolldown or Rollup plugins, added after any `inputOptions.plugins`.
+   */
+  plugins?: RolldownPluginOption;
+
+  /**
+   * @description options for single directory component (SDC) js
+   */
+  sdcOptions?: BldrSDCRolldownSettings;
 }
 
 
+export interface BldrSDCRolldownSettings {
+  /**
+   * @description set to false to copy SDC js files instead of bundling them. Default: true
+   */
+  bundle?: boolean;
 
+  /**
+   * @description set to false if SDC files should not be minified in build. Default: true
+   */
+  minify?: boolean;
+
+  /**
+   * @description output format for SDC js. Default: 'es'
+   */
+  format?: ModuleFormat;
+}
+
+
+/**
+ * @deprecated bldr 3 bundles with Rolldown. Rename `rollup` to `rolldown`; `inputPlugins` becomes
+ * `plugins`. Babel, SWC, and Terser options are no longer used.
+ */
 export interface BldrRollupSettings {
-  
-  /**
-   * @description set to true if babel should be used. Default: true unless `useSWC` is set to true
-   */
-  useBabel?: null | boolean; 
-  
-
-  /**
-   * @description see @rollup/plugin-babel options at https://github.com/rollup/plugins/tree/master/packages/babel#babelhelpers)
-   * default: { babelHelpers: 'bundled' }
-   */
-  babelPluginOptions?: null | RollupBabelInputPluginOptions;
-
-
-  /**
-   * @description set to true if SWC should be used. Default: false
-   */
-  useSWC?: null | boolean;
-
-  /**
-   * @description override bldr SWC options
-   */
-  swcPluginOptions?: null | SWCOptions;
-
-  /**
-   * @description set to false if terser should not be ran. Default: true
-   */
-  useTerser?: null | boolean;
-
-  /**
-   * @description set to false if terser should not be ran. Default: true
-   */
-  terserOptions?: null | any;
-
-  /**
-   * @description options for SDC rollup settings
-   */
-  sdcOptions?: BldrSDCRollupSettings
-
-  /**
-   * @description see rollups inputOptions object at https://rollupjs.org/guide/en/#inputoptions-object
-   * `file` will automatically be added, so no need to add here
-   * default: { external: [/@babel\/runtime/] }
-   */
-  inputOptions?: null | InputOptions;
-  inputPlugins?: null | any[],
-  overrideInputPlugins?: null | boolean;
-  
-  /**
-   * @description see rollups outputOptions object at https://rollupjs.org/javascript-api/#outputoptions-object
-   */
-  outputOptions?: null | OutputOptions;
-  outputPlugins?: null | any[];
-  overrideOutputPlugins?: null | boolean;
-}
-
-
-export interface BldrSDCRollupSettings {
-  /**
-   * @description set to false if SDC files should not be bundled. Default: true
-   */
-  bundle?: null | boolean;
-
-  /**
-   * @description set to false if SDC files should not be minified. Default: true
-   */
-  minify?: null | boolean;
-
-  /**
-   * @description set to false if SDC files should not be transpiled. Default: true
-   */
-  format?: null | 'amd' | 'cjs' | 'es' | 'iife' | 'umd' | 'system';
+  inputOptions?: InputOptions;
+  inputPlugins?: RolldownPluginOption;
+  outputOptions?: OutputOptions;
+  outputPlugins?: OutputOptions['plugins'];
+  sdcOptions?: BldrSDCRolldownSettings;
+  useTerser?: boolean;
+  [removed: string]: unknown;
 }
   
 

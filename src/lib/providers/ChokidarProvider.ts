@@ -1,7 +1,7 @@
 import chokidar from 'chokidar';
 import { BldrConfig } from '../BldrConfig.js';
 import path from 'node:path';
-import { EsBuildProvider } from './EsBuildProvider.js';
+import { RolldownProvider } from './RolldownProvider.js';
 import { PostcssProvider } from './PostcssProvider.js';
 import { SassProvider } from './SassProvider.js';
 import { BrowsersyncProvider } from './BrowsersyncProvider.js';
@@ -18,7 +18,7 @@ export class ChokidarProvider {
    */
   public watcher: any = null;
   private bldrConfig: BldrConfig;
-  private EsBuild: EsBuildProvider;
+  private Rolldown: RolldownProvider;
   private Postcss: PostcssProvider;
   private Sass: SassProvider;
   private Browsersync: BrowsersyncProvider;
@@ -35,7 +35,7 @@ export class ChokidarProvider {
     this.bldrConfig  = BldrConfig._instance;
     this.Postcss     = PostcssProvider._instance;
     this.Sass        = SassProvider._instance;
-    this.EsBuild     = EsBuildProvider._instance;
+    this.Rolldown    = RolldownProvider._instance;
     this.EsLint      = EslintProvider._instance;
     this.Stylelint   = StylelintProvider._instance;
     this.Biome       = BiomeProvider._instance;
@@ -182,7 +182,7 @@ export class ChokidarProvider {
     }
 
     // Process js files
-    if ( (ext === 'js' || ext === 'ts') && this.EsBuild ) {
+    if ( (ext === 'js' || ext === 'ts') && this.Rolldown ) {
 
       await this.EsLint.lintFile(filepath);
       await this.Biome.lintFile(filepath);
@@ -191,15 +191,16 @@ export class ChokidarProvider {
         if ( this.bldrConfig?.sdcAssetDependencies?.js ) {
           logGrayText(this.SDCAssetDepBuildMessage);
           for (const dep in this.bldrConfig.sdcAssetDependencies.js) {
-            await this.EsBuild.buildAssetGroup(this.bldrConfig.sdcAssetDependencies.js[dep]);
+            await this.Rolldown.buildAssetGroup(this.bldrConfig.sdcAssetDependencies.js[dep]);
           }
           logGrayText(this.SDCAssetDepDoneMessage);
         }
-        await this.EsBuild.buildAssetGroup(this.bldrConfig.sdcProcessAssetGroups.js[filepath]);
+        await this.Rolldown.buildAssetGroup(this.bldrConfig.sdcProcessAssetGroups.js[filepath], true);
       } else if ( this.bldrConfig.processAssetGroups.js?.[filepath] ) {
-        await this.EsBuild.buildProcessBundle();
+        await this.Rolldown.buildAssetGroup(this.bldrConfig.processAssetGroups.js[filepath]);
       } else {
-        await this.EsBuild.buildProcessAssetGroupsBundle();
+        // An imported module changed: rebuild every entry, since any of them may include it
+        await this.Rolldown.buildProcessBundle();
       }
 
       this.Browsersync.reloadJS();

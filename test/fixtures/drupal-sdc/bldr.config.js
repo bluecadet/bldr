@@ -25,6 +25,7 @@ export default bldrConfig({
   eslint: { useEslint: false },
   stylelint: { useStyleLint: false },
   biome: { useBiome: false },
+  // bldr 2 `rollup` config, left unmigrated on purpose: v3 must warn and still build it.
   rollup: {
     outputOptions: {
       format: 'iife',

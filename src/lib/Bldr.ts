@@ -4,8 +4,7 @@ import { BldrSettings } from "./BldrSettings.js";
 import { ChokidarProvider } from "./providers/ChokidarProvider.js";
 import { PostcssProvider } from "./providers/PostcssProvider.js";
 import { SassProvider } from "./providers/SassProvider.js";
-import { EsBuildProvider } from "./providers/EsBuildProvider.js";
-import { RollupProvider } from "./providers/RollupProvider.js";
+import { RolldownProvider } from "./providers/RolldownProvider.js";
 import { logAction, logSuccess } from "./utils/loggers.js";
 import { EslintProvider } from "./providers/EslintProvider.js";
 import { StylelintProvider } from "./providers/StylelintProvider.js";
@@ -17,8 +16,7 @@ export class Bldr {
   private commandSettings: CommandSettings;
   private isDev: boolean;
 
-  private EsBuildProvider: EsBuildProvider;
-  private RollupProvider: RollupProvider;
+  private RolldownProvider: RolldownProvider;
   private PostcssProvider: PostcssProvider;
   private SassProvider: SassProvider;
   private EslintProvider: EslintProvider;
@@ -31,8 +29,7 @@ export class Bldr {
     this.isDev = isDev;
     this.bldrConfig = new BldrConfig(commandSettings, isDev);
     
-    this.EsBuildProvider = new EsBuildProvider();
-    this.RollupProvider = new RollupProvider();
+    this.RolldownProvider = new RolldownProvider();
     this.PostcssProvider = new PostcssProvider();
     this.SassProvider = new SassProvider();
     this.EslintProvider = new EslintProvider();
@@ -51,8 +48,7 @@ export class Bldr {
     await this.bldrConfig.initialize();
 
     await Promise.all([
-      this.EsBuildProvider.initialize(),
-      this.RollupProvider.initialize(),
+      this.RolldownProvider.initialize(),
       this.PostcssProvider.initialize(),
       this.SassProvider.initialize(),
       this.EslintProvider.initialize(),
@@ -158,23 +154,12 @@ export class Bldr {
       this.EslintProvider.lintAll(),
     ]);
 
-    // Build the things
-    if ( this.isDev ) {
-
-      await Promise.all([
-        this.PostcssProvider.buildProcessBundle(),
-        this.SassProvider.buildProcessBundle(),
-        this.EsBuildProvider.buildProcessBundle(),
-      ]);
-
-    } else {
-      
-      await Promise.all([
-        this.PostcssProvider.buildProcessBundle(),
-        this.SassProvider.buildProcessBundle(),
-        this.RollupProvider.buildProcessBundle(),
-      ]);
-    }
+    // Build the things (providers apply dev vs build settings themselves)
+    await Promise.all([
+      this.PostcssProvider.buildProcessBundle(),
+      this.SassProvider.buildProcessBundle(),
+      this.RolldownProvider.buildProcessBundle(),
+    ]);
     
   }
 

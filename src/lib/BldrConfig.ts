@@ -1,8 +1,9 @@
 import type { CommandSettings } from "./@types/commandSettings";
-import type { BldrEsBuildSettings, BldrEsLintSettings, BldrRollupSettings, BldrSassSettings, BldrStyleLintSettings, BldrBiomeSettings, ConfigSettings, ProcessAsset, ProcessKey, AssetObject, ProcessAssetGroup, browsersyncSettings } from "./@types/configTypes";
+import type { BldrEsLintSettings, BldrRolldownSettings, BldrRollupSettings, BldrSassSettings, BldrStyleLintSettings, BldrBiomeSettings, ConfigSettings, ProcessAsset, ProcessKey, AssetObject, ProcessAssetGroup, browsersyncSettings } from "./@types/configTypes";
 import { BldrSettings } from "./BldrSettings.js";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import type { OutputOptions } from "rolldown";
 import { logAction, logError, logWarn } from "./utils/loggers.js";
 import { createRequire } from 'node:module';
 import { deepMerge } from "./utils/deepMerge.js";
@@ -120,15 +121,9 @@ export class BldrConfig {
   
   /**
    * @property null|object
-   * User defined config for EsBuild processing
+   * User defined config for Rolldown (js) processing, in dev and build
    */
-  public esBuildConfig: BldrEsBuildSettings | null = null;
-  
-  /**
-   * @property null|object
-   * User defined config for Rollup processing
-   */
-  public rollupConfig: BldrRollupSettings | null = null;
+  public rolldownConfig: BldrRolldownSettings | null = null;
   
   /**
    * @property null|object
@@ -479,12 +474,7 @@ export class BldrConfig {
     const cssExists = this.processAssetGroups?.css || this.sdcProcessAssetGroups?.css || sassExists;
 
     if ( jsExists ) {
-      if ( this.isDev ) {
-        await this.#setEsBuildConfig();
-      } else {
-        await this.#setRollupConfig();
-      }
-
+      this.#setRolldownConfig();
       await this.#setEslintConfig();
     }
 
@@ -512,55 +502,49 @@ export class BldrConfig {
 
 
   /**
-   * @method setEsBuildConfig
-   * @description Set the EsBuild config based on the user config and bldr defaults
-   * @return {Promise<void>}
+   * @method setRolldownConfig
+   * @description Set the Rolldown config from `rolldown`, or from the deprecated v2 `rollup` key.
+   * Defaults (format, minify, sourcemap, target) are applied per build in RolldownProvider.
    * @private
    */
-  async #setEsBuildConfig(): Promise<void> {
-    // EsBuild Config
-    this.esBuildConfig = {
-      plugins: [],
-      overridePlugins: false,
-    };
-
+  #setRolldownConfig(): void {
     if ( this.userConfig?.esBuild ) {
-      this.esBuildConfig = {...this.esBuildConfig, ...this.userConfig.esBuild};
+      logWarn('bldr', '`esBuild` config was removed in bldr 3 (dev builds use Rolldown) and is ignored.');
     }
+
+    if ( this.userConfig?.rolldown || !this.userConfig?.rollup ) {
+      this.rolldownConfig = this.userConfig?.rolldown ?? {};
+      return;
+    }
+
+    this.rolldownConfig = this.#rollupToRolldown(this.userConfig.rollup);
   }
 
 
-
   /**
-   * @method setRollupConfig
-   * @description Set the Rollup config based on the user config and bldr defaults
-   * @return {Promise<void>}
+   * @method rollupToRolldown
+   * @description Map a bldr 2 `rollup` config onto `rolldown`, warning about options that no longer apply.
    * @private
    */
-  async #setRollupConfig(): Promise<void> {
-    this.rollupConfig = {
-      useBabel: true,
-      babelPluginOptions: { babelHelpers: 'bundled' },
-      useSWC: false,
-      swcPluginOptions: null,
-      useTerser: true,
-      terserOptions: {},
-      inputOptions: null,
-      inputPlugins: null,
-      overrideInputPlugins: false,
-      outputOptions: { format: 'iife',},
-      outputPlugins: null,
-      overrideOutputPlugins: false,
-      sdcOptions: {
-        minify: true,
-        bundle: true,
-        format: 'es',
-      },     
-    };
+  #rollupToRolldown(rollup: BldrRollupSettings): BldrRolldownSettings {
+    logWarn('bldr', '`rollup` config is deprecated in bldr 3: rename it to `rolldown` (and `inputPlugins` to `plugins`).');
 
-    if ( this.userConfig?.rollup ) {
-      this.rollupConfig = {...this.rollupConfig, ...this.userConfig.rollup};
+    const ignored = ['useBabel', 'babelPluginOptions', 'useSWC', 'swcPluginOptions', 'terserOptions', 'overrideInputPlugins', 'overrideOutputPlugins']
+      .filter((key) => key in rollup);
+    if ( ignored.length ) {
+      logWarn('bldr', `Ignoring rollup.${ignored.join(', rollup.')}: Rolldown transpiles and minifies itself.`);
     }
+
+    const outputOptions: OutputOptions = { ...rollup.outputOptions };
+    if ( rollup.outputPlugins ) outputOptions.plugins = rollup.outputPlugins;
+    if ( rollup.useTerser === false ) outputOptions.minify = false;
+
+    return {
+      inputOptions: rollup.inputOptions,
+      outputOptions,
+      plugins: rollup.inputPlugins,
+      sdcOptions: rollup.sdcOptions,
+    };
   }
 
 

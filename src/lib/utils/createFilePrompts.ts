@@ -140,7 +140,7 @@ export const handleSDC = async (config: ConfigSettings) => {
       {
         type: 'confirm',
         name: 'bundle',
-        message: `${colors.blue(`Bundle SDC js files with rollup?`)}`,
+        message: `${colors.blue(`Bundle SDC js files?`)}`,
         initial: true,
       },
     ]);
@@ -151,77 +151,30 @@ export const handleSDC = async (config: ConfigSettings) => {
     }
 
 
-    if (pathPrompt.bundle) {
-      if ( !config?.rollup ) {
-        config.rollup = {}
-      }
-  
-      if ( !config.rollup.sdcOptions ) {
-        config.rollup.sdcOptions = {
-          bundle: pathPrompt.bundle,
-        }
-      }
+    config.rolldown = { ...config.rolldown, sdcOptions: { bundle: pathPrompt.bundle } };
 
-      const rollupPrompt = await prompt([
+    if (pathPrompt.bundle) {
+      const sdcPrompt = await prompt([
         {
           type: 'confirm',
           name: 'minify',
-          message: `${colors.blue(`Minify SDC js files with rollup?`)}`,
+          message: `${colors.blue(`Minify SDC js files?`)}`,
           initial: true,
         },
         {
           type: 'select',
           name: 'format',
-          message: `${colors.blue(`Bundle SDC js files with rollup?`)}`,
-          choices: ['es', 'iife', 'amd', 'cjs', 'umd', 'system'],
+          message: `${colors.blue(`SDC js output format?`)}`,
+          choices: ['es', 'iife', 'cjs', 'umd'],
           initial: 'es',
         },
       ]);
 
-      config.rollup.sdcOptions.minify = rollupPrompt.minify;
-      config.rollup.sdcOptions.format = rollupPrompt.format;
+      config.rolldown.sdcOptions = { ...config.rolldown.sdcOptions, minify: sdcPrompt.minify, format: sdcPrompt.format };
     }
   }
 
   return config;
-}
-
-
-
-
-export const handleRollup = async (config: ConfigSettings) => {
-  
-  const basePrompt = await prompt([
-    {
-      type: 'select',
-      name: 'compiler',
-      message: `${colors.blue(`Rollup Transpiler?`)}`,
-      choices: ['babel', 'swc', 'none'],
-      initial: 'babel',
-    },
-    {
-      type: 'confirm',
-      name: 'terser',
-      message: `${colors.blue(`Minify with Terser?`)}`,
-      initial: true,
-    }
-  ]);
-
-  if ( !config?.rollup ) {
-    config.rollup = {}
-  }
-
-  config.rollup.useBabel = basePrompt.compiler === 'babel' ? true : false;
-  config.rollup.useSWC = basePrompt.compiler === 'swc' ? true : false;
-
-  if ( basePrompt.compiler === 'none' ) {
-    config.rollup.useBabel = false;
-    config.rollup.useSWC = false;
-  }
-
-  config.rollup.useTerser = basePrompt.terser;
-
-  return config
 }
 
 

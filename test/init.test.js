@@ -16,7 +16,7 @@ const answers = {
     watchPaths: ['src', 'components'],
     reloadExtensions: ['twig'],
     sdc: { directory: 'components', assetSubDirectory: 'assets' },
-    rollup: { sdcOptions: { bundle: true, minify: true, format: 'es' }, useBabel: false, useSWC: true, useTerser: true },
+    rolldown: { sdcOptions: { bundle: true, minify: true, format: 'es' } },
     eslint: { useEslint: false },
     stylelint: { useStyleLint: false },
     browsersync: { disable: true },

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { bldr, cleanup, exists, read, setup } from './helpers.js';
+import { bldr, cleanup, exists, read, setup, write } from './helpers.js';
 
 // Bundled, minified IIFE: no module syntax left, wrapped in a function.
 const assertMinifiedIife = (js) => {
@@ -50,6 +50,10 @@ describe('basic: css + sass + js', () => {
       assert.doesNotMatch(js, /should not survive/);
       assertMinifiedIife(js);
     });
+
+    it('targets es2022 by default (optional chaining is left as-is)', () => {
+      assert.match(read(b.dir, 'dist/js/main.js'), /\?\./);
+    });
   });
 
   describe('dev --once', () => {
@@ -71,6 +75,49 @@ describe('basic: css + sass + js', () => {
       assert.match(js, /legacy-cjs-value/);
       assert.ok(exists(b.dir, 'dist/js/main.js.map'));
     });
+  });
+});
+
+describe('rolldown config', () => {
+  /** Run `build` on the basic fixture with extra top-level config merged in. */
+  const buildWith = (t, extra) => {
+    const dir = setup('basic');
+    t.after(() => cleanup(dir));
+    write(dir, 'bldr.config.js', `import { bldrConfig } from '@bluecadet/bldr/config';
+export default bldrConfig({
+  js: [{ src: 'src/js/*.js', dest: 'dist/js/' }],
+  eslint: { useEslint: false },
+  ...${extra},
+});
+`);
+    return { dir, result: bldr(dir, 'build') };
+  };
+
+  it('lowers syntax with inputOptions.transform.target', (t) => {
+    const { dir, result } = buildWith(t, `{ rolldown: { inputOptions: { transform: { target: 'es2015' } } } }`);
+    assert.equal(result.code, 0, result.out);
+    const js = read(dir, 'dist/js/main.js');
+    assert.doesNotMatch(js, /\?\.|\?\?/);
+    assert.match(js, /fallback-value/);
+  });
+
+  it('respects outputOptions.minify: false', (t) => {
+    const { dir, result } = buildWith(t, `{ rolldown: { outputOptions: { minify: false } } }`);
+    assert.equal(result.code, 0, result.out);
+    assert.ok(read(dir, 'dist/js/main.js').split('\n').length > 3, 'should not be minified');
+  });
+
+  it('maps legacy rollup.useTerser: false to no minification, with a warning', (t) => {
+    const { dir, result } = buildWith(t, `{ rollup: { useTerser: false } }`);
+    assert.equal(result.code, 0, result.out);
+    assert.match(result.out, /`rollup` config is deprecated/);
+    assert.ok(read(dir, 'dist/js/main.js').split('\n').length > 3, 'should not be minified');
+  });
+
+  it('warns that esBuild config is ignored', (t) => {
+    const { result } = buildWith(t, `{ esBuild: { plugins: [] } }`);
+    assert.equal(result.code, 0, result.out);
+    assert.match(result.out, /`esBuild` config was removed/);
   });
 });
 
@@ -145,6 +192,11 @@ describe('drupal-sdc: theme assets + single directory components', () => {
       assert.match(js, /card-ready/);
       assert.match(js, /\bexport\b/);
     });
+
+    it('still builds an unmigrated bldr 2 `rollup` config, warning about it', () => {
+      assert.match(b.result.out, /`rollup` config is deprecated/);
+      assert.match(b.result.out, /Ignoring rollup\.useSWC/);
+    });
   });
 
   describe('dev --once', () => {
@@ -163,6 +215,10 @@ describe('drupal-sdc: theme assets + single directory components', () => {
       ]) {
         assert.ok(exists(b.dir, `${theme}/${file}`), `missing ${file}`);
       }
+    });
+
+    it('builds SDC js in the same format as build (dev/build parity)', () => {
+      assert.match(read(b.dir, `${theme}/components/card/card.js`), /\bexport\b/);
     });
   });
 });
@@ -185,7 +241,7 @@ describe('wp-theme: theme, storybook, and editor asset groups', () => {
       for (const file of outputs) assert.ok(exists(b.dir, `${theme}/${file}`), `missing ${file}`);
     });
 
-    it('runs rollup inputPlugins, letting dead code drop out', () => {
+    it('runs rolldown plugins, letting dead code drop out', () => {
       const js = read(b.dir, `${theme}/editor/scripts/dist/blocks.js`);
       assert.doesNotMatch(js, /process\.env/);
       assert.doesNotMatch(js, /debug-only-branch/);

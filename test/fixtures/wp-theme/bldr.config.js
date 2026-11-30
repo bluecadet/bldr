@@ -1,7 +1,7 @@
 import { bldrConfig } from '@bluecadet/bldr/config';
 import { themepath } from './paths.config.js';
 
-// Stand-in for a third-party rollup plugin (e.g. inject-process-env): proves `inputPlugins` run.
+// Stand-in for a third-party Rollup/Rolldown plugin (e.g. inject-process-env): proves `plugins` run.
 const replaceNodeEnv = {
   name: 'replace-node-env',
   transform: (code) => code.replaceAll('process.env.NODE_ENV', JSON.stringify('production')),
@@ -22,14 +22,12 @@ export default bldrConfig({
   eslint: { useEslint: false },
   stylelint: { useStyleLint: false },
   biome: { useBiome: false },
-  rollup: {
+  rolldown: {
     outputOptions: {
       format: 'iife',
       globals: { wp: 'wp' },
     },
-    useSWC: true,
-    useTerser: true,
-    inputPlugins: [replaceNodeEnv],
+    plugins: [replaceNodeEnv],
   },
   browsersync: {
     port: 3000,
