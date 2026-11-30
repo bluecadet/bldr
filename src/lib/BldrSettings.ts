@@ -1,3 +1,4 @@
+import type { Syntax } from 'postcss';
 import * as path from 'path';
 import * as fs from 'fs';
 import { fileURLToPath } from 'url';
@@ -66,12 +67,7 @@ export class BldrSettings {
   /**
    * @description Syntax rules for postcss
    */
-  public syntax!: {
-    rules: { test: RegExp; extract?: string; lang?: string }[];
-    css: any;
-    sass: any;
-    scss: any;
-  };
+  public syntax!: Syntax;
 
   constructor() {
     if (BldrSettings._instance) {
@@ -116,28 +112,7 @@ export class BldrSettings {
     this.root                = process.cwd();
     this.allowedProcessKeys  = ['css', 'sass', 'js'];
     
-    this.syntax = require('postcss-syntax')({
-      rules: [
-        {
-          test: /\.(?:[sx]?html?|[sx]ht|vue|ux|php)$/i,
-          extract: 'html',
-        },
-        {
-          test: /\.(?:markdown|md)$/i,
-          extract: 'markdown',
-        },
-        {
-          test: /\.(?:m?[jt]sx?|es\d*|pac)$/i,
-          extract: 'jsx',
-        },
-        {
-          test: /\.(?:postcss|pcss|css)$/i,
-          lang: 'scss',
-        },
-      ],
-      css: require('postcss-safe-parser'),
-      sass: require('postcss-sass'),
-      scss: require('postcss-scss'),
-    });
+    // Parse css/pcss as scss so `//` comments and nesting don't break the default parser
+    this.syntax = require('postcss-scss');
   }
 }

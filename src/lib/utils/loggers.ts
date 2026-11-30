@@ -1,4 +1,19 @@
-import colors from 'colors';
+import { styleText } from 'node:util';
+
+// styleText skips color when stdout isn't a TTY or NO_COLOR is set, like the `colors` package did
+const style = (format: Parameters<typeof styleText>[0]) => (text: unknown) => styleText(format, String(text));
+
+export const colors = {
+  blue:       style('blue'),
+  cyan:       style('cyan'),
+  dim:        style('dim'),
+  gray:       style('gray'),
+  green:      style('green'),
+  italicGray: style(['italic', 'gray']),
+  red:        style('red'),
+  white:      style('white'),
+  yellow:     style('yellow'),
+};
 
 const processString = (processName: string) => {
   const pName   = processName;
@@ -54,7 +69,7 @@ export function logIffyNews(consoleMessage: string) {
 
 // Iffy News Message :(
 export function logGrayText(consoleMessage: string) {
-  console.log(`${colors.italic.gray(consoleMessage)}`);
+  console.log(`${colors.italicGray(consoleMessage)}`);
 }
 
 
