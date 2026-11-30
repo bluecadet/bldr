@@ -3,6 +3,7 @@ import { BldrSettings } from "../lib/BldrSettings.js";
 import { logSuccess, logError } from "../lib/utils/loggers.js";
 import { ConfigSettings } from "../lib/@types/configTypes";
 import { handleBrowsersync, handleEsLint, handlePathPrompt, handleReloadExtensions, handleRollup, handleSDC, handleStylelint, handleWatchPaths } from "../lib/utils/createFilePrompts.js";
+import { configFileContent, localConfigFileContent } from "../lib/utils/configTemplates.js";
 import path from "node:path";
 import fs from "node:fs";
 import Module from "node:module";
@@ -85,9 +86,7 @@ const createBldrLocalConfig = async () => {
 
   
 
-  const content = `import { bldrLocalConfig } from "@bluecadet/bldr/config";
-
-export default bldrLocalConfig(${JSON.stringify(config, null, 2)})`;
+  const content = localConfigFileContent(config);
 
   try {
     fs.writeFileSync(`${path.join(process.cwd(), settings.localConfigFileName)}`, content, 'utf8');
@@ -131,9 +130,7 @@ const createBldrConfig = async () => {
   config = await handleStylelint(config);
   config = await handleBrowsersync(config);
 
-  const content = `import {bldrConfig} from '@bluecadet/bldr/config';
-
-export default bldrConfig(${JSON.stringify(config, null, 2)})`;
+  const content = configFileContent(config);
 
   try {
     fs.writeFileSync(`${path.join(process.cwd(), settings.configFileName)}`, content, 'utf8');

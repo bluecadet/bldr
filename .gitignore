@@ -1,2 +1,6 @@
 node_modules
 .DS_Store
+dist/
+*.tsbuildinfo
+docs/.vitepress/dist/
+docs/.vitepress/cache/

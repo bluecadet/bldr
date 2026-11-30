@@ -16,8 +16,11 @@
     "type": "git",
     "url": "git+https://github.com/bluecadet/bldr.git"
   },
-  "directories": {
-    "lib": "lib"
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
   },
   "exports": {
     ".": {
@@ -35,8 +38,10 @@
   },
   "type": "module",
   "scripts": {
-    "build": "tsc --build",
-    "dev": "tsc --build --watch",
+    "build": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\" && tsc",
+    "dev": "tsc --watch",
+    "prepublishOnly": "npm run build",
+    "test": "npm run build && node --test test/*.test.js",
     "docs:dev": "vitepress dev docs",
     "docs:build": "vitepress build docs",
     "docs:preview": "vitepress preview docs"

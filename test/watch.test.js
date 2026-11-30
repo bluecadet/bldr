@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import { after, before, describe, it } from 'node:test';
+import { append, cleanup, mtime, read, setup, startDev, waitFor } from './helpers.js';
+
+// One smoke test of `bldr dev` watch mode: edits trigger the right rebuilds, including
+// SDC assetDependencies, and the watcher survives all of them. Generous timeouts because
+// file watching is slow on CI runners (especially macOS/Windows).
+const theme = 'web/themes/custom/example';
+
+describe('dev watch mode (drupal-sdc)', { timeout: 120_000 }, () => {
+  const ctx = {};
+
+  before(async () => {
+    ctx.dir = setup('drupal-sdc');
+    ctx.dev = startDev(ctx.dir);
+    const ready = await waitFor(() => ctx.dev.output().includes('Ready and waiting for changes!'), 30_000);
+    assert.ok(ready, `watcher never became ready:\n${ctx.dev.output()}`);
+  });
+
+  after(() => {
+    ctx.dev?.proc.kill();
+    cleanup(ctx.dir);
+  });
+
+  /** Append `text` to `src`, then wait for `out` to contain `token`. */
+  const editAndExpect = async (src, text, out, token) => {
+    append(ctx.dir, src, text);
+    const ok = await waitFor(() => {
+      try { return read(ctx.dir, out).includes(token); } catch { return false; }
+    });
+    assert.ok(ok, `${out} never picked up "${token}" from ${src}:\n${ctx.dev.output()}`);
+  };
+
+  /** Wait for `file` to be rewritten after `since` (asset dependencies rebuild unchanged content). */
+  const expectRebuilt = async (file, since) => {
+    assert.ok(await waitFor(() => mtime(ctx.dir, file) > since), `${file} was not rebuilt:\n${ctx.dev.output()}`);
+  };
+
+  it('rebuilds theme css', async () => {
+    await editAndExpect(`${theme}/assets/src/css/main.css`, '\n.watch-css { color: red; }\n',
+      `${theme}/assets/dist/css/main.css`, '.watch-css');
+  });
+
+  it('rebuilds theme js', async () => {
+    await editAndExpect(`${theme}/assets/src/js/main.js`, '\nwindow.watchJs = "watch-js-token";\n',
+      `${theme}/assets/dist/js/main.js`, 'watch-js-token');
+  });
+
+  it('rebuilds SDC css and its css asset dependencies', async () => {
+    const dep = `${theme}/assets/dist/storybook/sdc.css`;
+    const since = mtime(ctx.dir, dep);
+    await editAndExpect(`${theme}/components/card/assets/card.css`, '\n.watch-card { color: red; }\n',
+      `${theme}/components/card/card.css`, '.watch-card');
+    await expectRebuilt(dep, since);
+  });
+
+  it('rebuilds SDC sass and its sass asset dependencies', async () => {
+    const dep = `${theme}/assets/dist/css/theme.css`;
+    const since = mtime(ctx.dir, dep);
+    await editAndExpect(`${theme}/components/hero/assets/hero.scss`, '\n.watch-hero { color: red; }\n',
+      `${theme}/components/hero/hero.css`, '.watch-hero');
+    await expectRebuilt(dep, since);
+  });
+
+  it('rebuilds SDC js and its js asset dependencies', async () => {
+    const dep = `${theme}/assets/dist/js/main.js`;
+    const since = mtime(ctx.dir, dep);
+    await editAndExpect(`${theme}/components/card/assets/card.js`, '\nwindow.watchCard = "watch-card-token";\n',
+      `${theme}/components/card/card.js`, 'watch-card-token');
+    await expectRebuilt(dep, since);
+  });
+
+  it('is still running after every rebuild', () => {
+    assert.equal(ctx.dev.proc.exitCode, null, ctx.dev.output());
+  });
+
+  it('respects browsersync.disable (the local config proxy must not start a server)', () => {
+    assert.doesNotMatch(ctx.dev.output(), /Access URLs|External:/);
+  });
+});

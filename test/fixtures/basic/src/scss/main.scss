@@ -1,0 +1,9 @@
+@use 'vars';
+
+.card {
+  color: vars.$brand;
+
+  .title {
+    margin: 0;
+  }
+}
