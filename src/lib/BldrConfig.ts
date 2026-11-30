@@ -1,5 +1,5 @@
 import type { CommandSettings } from "./@types/commandSettings";
-import type { BldrEsLintSettings, BldrRolldownSettings, BldrRollupSettings, BldrSassSettings, BldrStyleLintSettings, BldrBiomeSettings, ConfigSettings, ProcessAsset, ProcessKey, AssetObject, ProcessAssetGroup, browsersyncSettings } from "./@types/configTypes";
+import type { BldrRolldownSettings, BldrRollupSettings, ConfigSettings, ProcessAsset, ProcessKey, AssetObject, ProcessAssetGroup, browsersyncSettings } from "./@types/configTypes";
 import { BldrSettings } from "./BldrSettings.js";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -115,34 +115,9 @@ export class BldrConfig {
 
   /**
    * @property null|object
-   * User defined config for Sass processing
-   */
-  public sassConfig: BldrSassSettings | null = null;
-  
-  /**
-   * @property null|object
    * User defined config for Rolldown (js) processing, in dev and build
    */
   public rolldownConfig: BldrRolldownSettings | null = null;
-  
-  /**
-   * @property null|object
-   * User defined config for EsLint processing
-   */
-  public eslintConfig: BldrEsLintSettings | null = null;
-  
-  /**
-   * @property null|object
-   * User defined config for StyleLint processing
-   */
-  public stylelintConfig: BldrStyleLintSettings | null = null;
-
-
-  /**
-   * @property null|object
-   * User defined config for StyleLint processing
-   */
-  public biomeConfig: BldrBiomeSettings | null = null;
 
 
   /**
@@ -235,6 +210,31 @@ export class BldrConfig {
 
     if ( this.isDev && this.localConfig && this.userConfig ) {
       this.userConfig = deepMerge(this.userConfig, this.localConfig);
+    }
+
+    this.#warnRemovedKeys();
+  }
+
+
+
+  /**
+   * @method warnRemovedKeys
+   * @description bldr 2 config keys that bldr 3 ignores: warn once and keep building.
+   * @private
+   */
+  #warnRemovedKeys(): void {
+    const removed: Record<string, string> = {
+      eslint: 'run eslint yourself, e.g. "eslint . && bldr build" in package.json',
+      stylelint: 'lint css with biome, or run stylelint yourself',
+      biome: 'run biome from package.json scripts, or per changed file with `onChange`',
+      esBuild: 'dev builds use Rolldown (see `rolldown`)',
+      sassConfig: 'Sass always uses the modern API',
+    };
+
+    for (const [key, hint] of Object.entries(removed)) {
+      if ( this.userConfig && key in this.userConfig ) {
+        logWarn('bldr', `\`${key}\` config was removed in bldr 3 and is ignored: ${hint}.`);
+      }
     }
   }
 
@@ -475,19 +475,6 @@ export class BldrConfig {
 
     if ( jsExists ) {
       this.#setRolldownConfig();
-      await this.#setEslintConfig();
-    }
-
-    if ( sassExists ) {
-      await this.#setSassConfig();
-    }
-
-    if ( cssExists ) {
-      await this.#setStylelintConfig(); 
-    }
-
-    if ( jsExists || cssExists ) {
-      await this.#setBiomeConfig(); 
     }
 
     // Always copy user settings (incl. `disable: true`) so BrowsersyncProvider can see the flag
@@ -508,10 +495,6 @@ export class BldrConfig {
    * @private
    */
   #setRolldownConfig(): void {
-    if ( this.userConfig?.esBuild ) {
-      logWarn('bldr', '`esBuild` config was removed in bldr 3 (dev builds use Rolldown) and is ignored.');
-    }
-
     if ( this.userConfig?.rolldown || !this.userConfig?.rollup ) {
       this.rolldownConfig = this.userConfig?.rolldown ?? {};
       return;
@@ -549,82 +532,6 @@ export class BldrConfig {
 
 
 
-  /**
-   * @method setEslintConfig
-   * @description Set the EsLint config based on the user config and bldr defaults
-   * @return {Promise<void>}
-   * @private
-   */
-  async #setEslintConfig(): Promise<void> {
-    this.eslintConfig = {
-      useEslint: true,
-      options: {},
-      forceBuildIfError: true,
-    };
-
-    if ( this.userConfig?.eslint ) {
-      this.eslintConfig = {...this.eslintConfig, ...this.userConfig.eslint};
-    }
-  }
-
-
-
-  /**
-   * @method setSassConfig
-   * @description Set the Sass config based on the user config and bldr defaults
-   * @return {Promise<void>}
-   * @private
-   */
-  async #setSassConfig(): Promise<void> {
-    this.sassConfig = {
-      useLegacy: false,
-    };
-
-    if ( this.userConfig?.sassConfig ) {
-      this.sassConfig = {...this.sassConfig, ...this.userConfig.sassConfig};
-    }
-  }
-
-
-
-  /**
-   * @method setStylelintConfig
-   * @description Set the StyleLint config based on the user config and bldr defaults
-   * @return {Promise<void>}
-   * @private
-   */
-  async #setStylelintConfig(): Promise<void> {
-    this.stylelintConfig = {
-      useStyleLint: true,
-      forceBuildIfError: true,
-    };
-
-    if ( this.userConfig?.stylelint ) {
-      this.stylelintConfig = {...this.stylelintConfig, ...this.userConfig.stylelint};
-    }
-  }
-
-
-  /**
-   * @method setBiomeConfig
-   * @description Set the Biome config based on the user config and bldr defaults
-   * @return {Promise<void>}
-   * @private
-   */
-  async #setBiomeConfig(): Promise<void> {
-    this.biomeConfig = {
-      useBiome: false,
-      dev: true,
-      write: false,
-      devWrite: false,
-      devFormat: false,
-      forceBuildIfError: true,
-    };
-
-    if ( this.userConfig?.biome ) {
-      this.biomeConfig = {...this.biomeConfig, ...this.userConfig?.biome};
-    }
-  }
 
 
 

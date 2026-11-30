@@ -22,6 +22,9 @@ export default bldrConfig({
       js: [themeJS],
     },
   },
+  // v3 per-file hook (e.g. 'npx @biomejs/biome check --write'); here a script that logs the path.
+  onChange: 'node on-change.mjs',
+  // bldr 2 lint config, left on purpose: v3 must warn and ignore it.
   eslint: { useEslint: false },
   stylelint: { useStyleLint: false },
   biome: { useBiome: false },

@@ -2,7 +2,7 @@ import { CommandSettings } from "../lib/@types/commandSettings";
 import { BldrSettings } from "../lib/BldrSettings.js";
 import { logSuccess, logError } from "../lib/utils/loggers.js";
 import { ConfigSettings } from "../lib/@types/configTypes";
-import { handleBrowsersync, handleEsLint, handlePathPrompt, handleReloadExtensions, handleSDC, handleStylelint, handleWatchPaths } from "../lib/utils/createFilePrompts.js";
+import { handleBrowsersync, handlePathPrompt, handleReloadExtensions, handleSDC, handleWatchPaths } from "../lib/utils/createFilePrompts.js";
 import { configFileContent, localConfigFileContent } from "../lib/utils/configTemplates.js";
 import path from "node:path";
 import fs from "node:fs";
@@ -125,8 +125,6 @@ const createBldrConfig = async () => {
   config = await handleWatchPaths(config);
   config = await handleReloadExtensions(config);
   config = await handleSDC(config);
-  config = await handleEsLint(config);
-  config = await handleStylelint(config);
   config = await handleBrowsersync(config);
 
   const content = configFileContent(config);

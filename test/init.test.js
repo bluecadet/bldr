@@ -17,8 +17,6 @@ const answers = {
     reloadExtensions: ['twig'],
     sdc: { directory: 'components', assetSubDirectory: 'assets' },
     rolldown: { sdcOptions: { bundle: true, minify: true, format: 'es' } },
-    eslint: { useEslint: false },
-    stylelint: { useStyleLint: false },
     browsersync: { disable: true },
   },
 };

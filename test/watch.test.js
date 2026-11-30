@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { append, cleanup, mtime, read, setup, startDev, waitFor } from './helpers.js';
+import { append, cleanup, mtime, read, setup, startDev, waitFor, write } from './helpers.js';
 
 // One smoke test of `bldr dev` watch mode: edits trigger the right rebuilds, including
 // SDC assetDependencies, and the watcher survives all of them. Generous timeouts because
@@ -70,11 +71,64 @@ describe('dev watch mode (drupal-sdc)', { timeout: 120_000 }, () => {
     await expectRebuilt(dep, since);
   });
 
+  it('ran the string onChange hook with the absolute path of every edited file', () => {
+    const log = read(ctx.dir, 'onchange.log');
+    for (const file of [
+      'assets/src/css/main.css',
+      'assets/src/js/main.js',
+      'components/card/assets/card.css',
+      'components/hero/assets/hero.scss',
+      'components/card/assets/card.js',
+    ]) {
+      assert.ok(log.includes(path.join(ctx.dir, theme, file)), `onChange missed ${file}:\n${log}`);
+    }
+  });
+
   it('is still running after every rebuild', () => {
     assert.equal(ctx.dev.proc.exitCode, null, ctx.dev.output());
   });
 
   it('respects browsersync.disable (the local config proxy must not start a server)', () => {
     assert.doesNotMatch(ctx.dev.output(), /Access URLs|External:/);
+  });
+});
+
+describe('dev watch mode: onChange as a function', { timeout: 60_000 }, () => {
+  const ctx = {};
+
+  before(async () => {
+    ctx.dir = setup('basic');
+    // The hook records the path, then throws: the rebuild must still happen.
+    write(ctx.dir, 'bldr.config.js', `import fs from 'node:fs';
+import { bldrConfig } from '@bluecadet/bldr/config';
+export default bldrConfig({
+  css: [{ src: 'src/css/*.css', dest: 'dist/css/' }],
+  watchPaths: ['src'],
+  browsersync: { disable: true },
+  onChange: (file) => {
+    fs.appendFileSync('fn-change.log', file + '\\n');
+    throw new Error('hook exploded');
+  },
+});
+`);
+    ctx.dev = startDev(ctx.dir);
+    const ready = await waitFor(() => ctx.dev.output().includes('Ready and waiting for changes!'), 30_000);
+    assert.ok(ready, `watcher never became ready:\n${ctx.dev.output()}`);
+  });
+
+  after(() => {
+    ctx.dev?.proc.kill();
+    cleanup(ctx.dir);
+  });
+
+  it('calls the function with the absolute path, and a throwing hook never blocks the rebuild', async () => {
+    append(ctx.dir, 'src/css/main.css', '\n.fn-hook { color: red; }\n');
+    const rebuilt = await waitFor(() => {
+      try { return read(ctx.dir, 'dist/css/main.css').includes('.fn-hook'); } catch { return false; }
+    });
+    assert.ok(rebuilt, `css was not rebuilt:\n${ctx.dev.output()}`);
+    assert.equal(read(ctx.dir, 'fn-change.log').trim(), path.join(ctx.dir, 'src/css/main.css'));
+    assert.match(ctx.dev.output(), /hook exploded/);
+    assert.equal(ctx.dev.proc.exitCode, null, ctx.dev.output());
   });
 });

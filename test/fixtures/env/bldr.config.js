@@ -7,6 +7,5 @@ export default bldrConfig({
       css: [{ src: 'src/*.css', dest: 'dist-staging/' }],
     },
   },
-  eslint: { useEslint: false },
   browsersync: { disable: true },
 });

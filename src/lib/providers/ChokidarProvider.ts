@@ -5,10 +5,14 @@ import { RolldownProvider } from './RolldownProvider.js';
 import { PostcssProvider } from './PostcssProvider.js';
 import { SassProvider } from './SassProvider.js';
 import { BrowsersyncProvider } from './BrowsersyncProvider.js';
-import { logAction, logGrayText } from '../utils/loggers.js';
-import { EslintProvider } from './EslintProvider.js';
-import { StylelintProvider } from './StylelintProvider.js';
-import { BiomeProvider } from './BiomeProvider.js';
+import { logAction, logGrayText, logWarn } from '../utils/loggers.js';
+import { exec } from 'node:child_process';
+import { promisify } from 'node:util';
+
+const execAsync = promisify(exec);
+
+// File types bldr rebuilds on change; `onChange` runs for these only
+const REBUILD_EXTENSIONS = ['css', 'pcss', 'sass', 'scss', 'js', 'ts'];
 
 export class ChokidarProvider {
 
@@ -22,9 +26,6 @@ export class ChokidarProvider {
   private Postcss: PostcssProvider;
   private Sass: SassProvider;
   private Browsersync: BrowsersyncProvider;
-  private EsLint: EslintProvider;
-  private Stylelint: StylelintProvider;
-  private Biome: BiomeProvider;
   private isSDCFile: boolean = false;
   private SDCAssetDepBuildMessage: string = '[building sdc dependency assets]';
   private SDCAssetDepDoneMessage: string = '[building sdc asset]';
@@ -36,9 +37,6 @@ export class ChokidarProvider {
     this.Postcss     = PostcssProvider._instance;
     this.Sass        = SassProvider._instance;
     this.Rolldown    = RolldownProvider._instance;
-    this.EsLint      = EslintProvider._instance;
-    this.Stylelint   = StylelintProvider._instance;
-    this.Biome       = BiomeProvider._instance;
   }
 
 
@@ -98,6 +96,34 @@ export class ChokidarProvider {
   }
 
   /**
+   * @method #runOnChange
+   * @description Run the user's `onChange` hook (e.g. a linter/formatter) on a changed file.
+   * Failures are reported but never block the rebuild. A hook that rewrites the file
+   * (e.g. `biome check --write`) can cause at most one extra, no-op, rebuild.
+   */
+  async #runOnChange(filepath: string) {
+    const hook = this.bldrConfig.userConfig?.onChange;
+    if ( !hook ) return;
+
+    const file = path.resolve(filepath);
+
+    try {
+      if ( typeof hook === 'function' ) {
+        await hook(file);
+        return;
+      }
+
+      const { stdout, stderr } = await execAsync(`${hook} "${file}"`);
+      if ( stdout.trim() ) console.log(stdout.trimEnd());
+      if ( stderr.trim() ) console.error(stderr.trimEnd());
+    } catch (error: any) {
+      const output = `${error?.stdout ?? ''}${error?.stderr ?? ''}`.trim();
+      logWarn('onChange', output || `${error}`);
+    }
+  }
+
+
+  /**
    * @method #changeFile
    * @description Handles file changes in Chokidar
    * @param {string} filepath - The path to the file that changed
@@ -121,9 +147,12 @@ export class ChokidarProvider {
       return;
     }
 
+    if ( REBUILD_EXTENSIONS.includes(ext) ) {
+      await this.#runOnChange(filepath);
+    }
+
     // Process css files
     if ( (ext === 'css') || (ext === 'pcss') ) {
-      await this.Stylelint.lintFile(filepath);
 
       if ( this.isSDCFile && this.bldrConfig.sdcProcessAssetGroups.css?.[filepath] ) {
         if ( this.bldrConfig?.sdcAssetDependencies?.css || this.bldrConfig?.sdcAssetDependencies?.sass ) {
@@ -153,7 +182,6 @@ export class ChokidarProvider {
 
     // Process sass files
     if ( (ext === 'sass' || ext === 'scss') && this.Sass ) {
-      await this.Stylelint.lintFile(filepath);
       
       if ( this.isSDCFile && this.bldrConfig.sdcProcessAssetGroups.sass?.[filepath] ) {
         if ( this.bldrConfig?.sdcAssetDependencies?.css || this.bldrConfig?.sdcAssetDependencies?.sass ) {
@@ -183,9 +211,6 @@ export class ChokidarProvider {
 
     // Process js files
     if ( (ext === 'js' || ext === 'ts') && this.Rolldown ) {
-
-      await this.EsLint.lintFile(filepath);
-      await this.Biome.lintFile(filepath);
 
       if ( this.isSDCFile && this.bldrConfig.sdcProcessAssetGroups.js?.[filepath] ) {
         if ( this.bldrConfig?.sdcAssetDependencies?.js ) {
