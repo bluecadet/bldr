@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { append, cleanup, mtime, read, setup, startDev, waitFor, write } from './helpers.js';
+import { append, cleanup, exists, mtime, read, setup, startDev, waitFor, write } from './helpers.js';
 
 // One smoke test of `bldr dev` watch mode: edits trigger the right rebuilds, including
 // SDC assetDependencies, and the watcher survives all of them. Generous timeouts because
@@ -18,8 +18,8 @@ describe('dev watch mode (drupal-sdc)', { timeout: 120_000 }, () => {
     assert.ok(ready, `watcher never became ready:\n${ctx.dev.output()}`);
   });
 
-  after(() => {
-    ctx.dev?.proc.kill();
+  after(async () => {
+    await ctx.dev?.stop();
     cleanup(ctx.dir);
   });
 
@@ -84,6 +84,17 @@ describe('dev watch mode (drupal-sdc)', { timeout: 120_000 }, () => {
     }
   });
 
+  it('passes the path to a string hook as data, never as shell syntax', async () => {
+    const file = `${theme}/assets/src/css/odd $(touch INJECTED) & name.css`;
+    write(ctx.dir, file, '.odd { color: red; }\n');
+    const expected = path.join(ctx.dir, file);
+    const received = await waitFor(() => {
+      try { return read(ctx.dir, 'onchange.log').includes(expected); } catch { return false; }
+    });
+    assert.ok(received, `hook never received the exact path:\n${read(ctx.dir, 'onchange.log')}\n${ctx.dev.output()}`);
+    assert.ok(!exists(ctx.dir, 'INJECTED'), 'the filename was executed by the shell');
+  });
+
   it('is still running after every rebuild', () => {
     assert.equal(ctx.dev.proc.exitCode, null, ctx.dev.output());
   });
@@ -98,15 +109,19 @@ describe('dev watch mode: onChange as a function', { timeout: 60_000 }, () => {
 
   before(async () => {
     ctx.dir = setup('basic');
-    // The hook records the path, then throws: the rebuild must still happen.
+    // A worst-case hook: records the path, rewrites the file with identical bytes (like a
+    // formatter that always writes), then throws. Must run once per edit and never loop.
     write(ctx.dir, 'bldr.config.js', `import fs from 'node:fs';
 import { bldrConfig } from '@bluecadet/bldr/config';
 export default bldrConfig({
   css: [{ src: 'src/css/*.css', dest: 'dist/css/' }],
   watchPaths: ['src'],
   browsersync: { disable: true },
-  onChange: (file) => {
+  onChange: async (file) => {
     fs.appendFileSync('fn-change.log', file + '\\n');
+    // Write after a formatter-like delay, outside chokidar's same-path event throttle
+    await new Promise((r) => setTimeout(r, 300));
+    fs.writeFileSync(file, fs.readFileSync(file));
     throw new Error('hook exploded');
   },
 });
@@ -116,8 +131,8 @@ export default bldrConfig({
     assert.ok(ready, `watcher never became ready:\n${ctx.dev.output()}`);
   });
 
-  after(() => {
-    ctx.dev?.proc.kill();
+  after(async () => {
+    await ctx.dev?.stop();
     cleanup(ctx.dir);
   });
 
@@ -127,8 +142,24 @@ export default bldrConfig({
       try { return read(ctx.dir, 'dist/css/main.css').includes('.fn-hook'); } catch { return false; }
     });
     assert.ok(rebuilt, `css was not rebuilt:\n${ctx.dev.output()}`);
-    assert.equal(read(ctx.dir, 'fn-change.log').trim(), path.join(ctx.dir, 'src/css/main.css'));
+    assert.ok(read(ctx.dir, 'fn-change.log').split('\n').includes(path.join(ctx.dir, 'src/css/main.css')));
     assert.match(ctx.dev.output(), /hook exploded/);
     assert.equal(ctx.dev.proc.exitCode, null, ctx.dev.output());
+  });
+
+  it('does not loop when the hook rewrites the file it was given', async () => {
+    await new Promise((r) => setTimeout(r, 3_000)); // let any echo events arrive
+    const runs = read(ctx.dir, 'fn-change.log').trim().split('\n').length;
+    assert.ok(runs <= 2, `hook ran ${runs} times for one edit (looping):\n${ctx.dev.output()}`);
+  });
+
+  it('still runs the hook for a real edit after that', async () => {
+    const before = read(ctx.dir, 'fn-change.log').trim().split('\n').length;
+    append(ctx.dir, 'src/css/main.css', '\n.second-edit { color: blue; }\n');
+    const rebuilt = await waitFor(() => {
+      try { return read(ctx.dir, 'dist/css/main.css').includes('.second-edit'); } catch { return false; }
+    });
+    assert.ok(rebuilt, `second edit was not rebuilt:\n${ctx.dev.output()}`);
+    assert.ok(read(ctx.dir, 'fn-change.log').trim().split('\n').length > before, 'hook did not run for the real edit');
   });
 });

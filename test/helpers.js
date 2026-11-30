@@ -29,7 +29,8 @@ export function setup(name) {
   return dir;
 }
 
-export const cleanup = (dir) => fs.rmSync(dir, { recursive: true, force: true });
+// Retries cover Windows briefly holding handles in a dir a just-exited process used.
+export const cleanup = (dir) => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 
 /** Run the bldr CLI to completion. */
 export function bldr(cwd, ...args) {
@@ -43,7 +44,17 @@ export function startDev(cwd) {
   let out = '';
   proc.stdout.on('data', (d) => { out += d; });
   proc.stderr.on('data', (d) => { out += d; });
-  return { proc, output: () => stripVTControlCharacters(out) };
+  const exited = new Promise((resolve) => proc.once('exit', resolve));
+
+  return {
+    proc,
+    output: () => stripVTControlCharacters(out),
+    /** Kill the watcher and wait for it to exit (Windows can't delete a running process's cwd). */
+    stop: () => {
+      if (proc.exitCode === null && proc.signalCode === null) proc.kill();
+      return exited;
+    },
+  };
 }
 
 export const read = (dir, file) => fs.readFileSync(path.join(dir, file), 'utf8');

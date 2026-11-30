@@ -6,10 +6,12 @@ import { PostcssProvider } from './PostcssProvider.js';
 import { SassProvider } from './SassProvider.js';
 import { BrowsersyncProvider } from './BrowsersyncProvider.js';
 import { logAction, logGrayText, logWarn } from '../utils/loggers.js';
-import { exec } from 'node:child_process';
+import { exec, execFile } from 'node:child_process';
+import fs from 'node:fs';
 import { promisify } from 'node:util';
 
 const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 
 // File types bldr rebuilds on change; `onChange` runs for these only
 const REBUILD_EXTENSIONS = ['css', 'pcss', 'sass', 'scss', 'js', 'ts'];
@@ -27,6 +29,8 @@ export class ChokidarProvider {
   private Sass: SassProvider;
   private Browsersync: BrowsersyncProvider;
   private isSDCFile: boolean = false;
+  /** File content each onChange hook run left behind, keyed by absolute path */
+  private hookResults = new Map<string, string | null>();
   private SDCAssetDepBuildMessage: string = '[building sdc dependency assets]';
   private SDCAssetDepDoneMessage: string = '[building sdc asset]';
 
@@ -98,8 +102,7 @@ export class ChokidarProvider {
   /**
    * @method #runOnChange
    * @description Run the user's `onChange` hook (e.g. a linter/formatter) on a changed file.
-   * Failures are reported but never block the rebuild. A hook that rewrites the file
-   * (e.g. `biome check --write`) can cause at most one extra, no-op, rebuild.
+   * Failures are reported but never block the rebuild.
    */
   async #runOnChange(filepath: string) {
     const hook = this.bldrConfig.userConfig?.onChange;
@@ -110,15 +113,57 @@ export class ChokidarProvider {
     try {
       if ( typeof hook === 'function' ) {
         await hook(file);
-        return;
+      } else {
+        const { stdout, stderr } = await this.#runHookCommand(hook, file);
+        if ( stdout.trim() ) console.log(stdout.trimEnd());
+        if ( stderr.trim() ) console.error(stderr.trimEnd());
       }
-
-      const { stdout, stderr } = await execAsync(`${hook} "${file}"`);
-      if ( stdout.trim() ) console.log(stdout.trimEnd());
-      if ( stderr.trim() ) console.error(stderr.trimEnd());
     } catch (error: any) {
       const output = `${error?.stdout ?? ''}${error?.stderr ?? ''}`.trim();
       logWarn('onChange', output || `${error}`);
+    } finally {
+      // Remember what the hook left behind so the change event from its own write is skipped
+      this.hookResults.set(file, this.#readOrNull(file));
+    }
+  }
+
+
+  /**
+   * @method #runHookCommand
+   * @description Run a string hook with the file path appended as data, never as shell syntax.
+   */
+  #runHookCommand(command: string, file: string) {
+    if ( process.platform === 'win32' ) {
+      // cmd.exe treats & | < > ^ literally inside double quotes, and Windows paths can't
+      // contain ". Only %VAR% still expands, so refuse paths containing %.
+      if ( file.includes('%') ) {
+        return Promise.reject(new Error(`skipped ${file}: paths containing "%" can't be passed safely to cmd.exe`));
+      }
+      return execAsync(`${command} "${file}"`);
+    }
+
+    // POSIX: the path is a positional argument ("$1"), so the shell never parses it
+    return execFileAsync('/bin/sh', ['-c', `${command} "$1"`, 'onChange', file]);
+  }
+
+
+  /**
+   * @method #isHookEcho
+   * @description True when a change event is just the onChange hook's own write: the file
+   * still holds exactly what the hook left, and that content has already been rebuilt.
+   * Stops hooks that always rewrite files from looping. Real edits change the content.
+   */
+  #isHookEcho(filepath: string): boolean {
+    const file = path.resolve(filepath);
+    return this.hookResults.has(file) && this.hookResults.get(file) === this.#readOrNull(file);
+  }
+
+
+  #readOrNull(file: string): string | null {
+    try {
+      return fs.readFileSync(file, 'utf8');
+    } catch {
+      return null;
     }
   }
 
@@ -148,6 +193,7 @@ export class ChokidarProvider {
     }
 
     if ( REBUILD_EXTENSIONS.includes(ext) ) {
+      if ( this.#isHookEcho(filepath) ) return;
       await this.#runOnChange(filepath);
     }
 
