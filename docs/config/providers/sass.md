@@ -1,25 +1,10 @@
-# Sass Config
+# Sass
 
-Configuration options for [dart sass](https://sass-lang.com/dart-sass/)
+Files in the `sass` config key are compiled with [Dart Sass](https://sass-lang.com/dart-sass/), using its modern API.
 
-The `sassConfig` key in bldrConfig has the following options:
+- `dev`: expanded output, with a sourcemap next to each css file.
+- `build`: compressed output, no sourcemaps.
 
-## Options
-
-### useLegacy
-
-`boolean | null` - Default: `false`
-
-Set to `true` to use the [Dart Sass Legacy API](https://sass-lang.com/documentation/breaking-changes/legacy-js-api/)
-
-
-## All Options (with defaults)
-```js
-import {bldrConfig} from '@bluecadet/bldr/config';
-
-export default bldrConfig({
-  sassConfig: {
-    useLegacy: false
-  },
-})
-```
+::: warning
+There are no Sass options in bldr v3. The bldr v2 `sassConfig` key (and its `useLegacy` option) is ignored, with a warning.
+:::

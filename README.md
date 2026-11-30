@@ -18,7 +18,7 @@ You can then add scripts to package.json to run commands:
 Then run `npm run dev`, which will run `bldr dev`, etc.
 
 If you need to pass parameters to a script, add `--` between the command and the parameter:
-`npm run dev -- env=SampleEnv`
+`npm run dev -- --env=SampleEnv`
 
 You can also install it globally:
 `npm i -g @bluecadet/bldr`

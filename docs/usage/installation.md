@@ -17,7 +17,7 @@ You can then add scripts to package.json to run commands:
 Then run `npm run dev`, which will run `bldr dev`, etc.
 
 If you need to pass parameters to a script, add `--` between the command and the parameter:
-`npm run dev -- env=SampleEnv`
+`npm run dev -- --env=SampleEnv`
 
 ## Update package.json
 
@@ -33,5 +33,5 @@ Set `"type"` to `"module"` in package.json:
 
 ## Requirements
 
-- Node v22+
+- Node v22.22+
 

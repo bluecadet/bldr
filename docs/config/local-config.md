@@ -11,3 +11,18 @@ export default bldrLocalConfig({
   // Configuration here
 });
 ```
+
+
+The local config is only read by `bldr dev`, and it is deep-merged over `bldr.config.js`: objects are merged key by key, and any other value (strings, arrays, functions) replaces the one in `bldr.config.js`.
+
+Browsersync settings for your own machine usually belong here:
+
+```js
+import { bldrLocalConfig } from "@bluecadet/bldr/config";
+
+export default bldrLocalConfig({
+  browsersync: {
+    proxy: 'https://my-site.ddev.site',
+  },
+});
+```

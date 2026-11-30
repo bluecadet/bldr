@@ -4,9 +4,13 @@ outline: deep
 
 # esbuild
 
+::: warning bldr v2
+These docs are for bldr v2. See the [latest docs](/) or [upgrading to bldr v3](/upgrading).
+:::
+
 esbuild is used to process javascript during dev runs (`bldr dev`). 
 
-The `esbuild` key in bldrConfig has the following options:
+The `esBuild` key in bldrConfig has the following options:
 
 ## Options
 
@@ -29,7 +33,7 @@ Set to `true` to override default bldr plugins for esbuild.
 import {bldrConfig} from '@bluecadet/bldr/config';
 
 export default bldrConfig({
-  esbuild: {
+  esBuild: {
     plugins: [],
     overridePlugins: false,
   },

@@ -4,6 +4,10 @@ outline: deep
 
 # Stylelint
 
+::: warning bldr v2
+These docs are for bldr v2. See the [latest docs](/) or [upgrading to bldr v3](/upgrading).
+:::
+
 Stylelint is used to lint javascript files during `dev`, `build`, and `lint` commands. 
 
 The `stylelint` key in bldrConfig has the following options:

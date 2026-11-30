@@ -219,7 +219,7 @@ export class BldrConfig {
 
   /**
    * @method warnRemovedKeys
-   * @description bldr 2 config keys that bldr 3 ignores: warn once and keep building.
+   * @description bldr v2 config keys that bldr v3 ignores: warn once and keep building.
    * @private
    */
   #warnRemovedKeys(): void {
@@ -233,7 +233,7 @@ export class BldrConfig {
 
     for (const [key, hint] of Object.entries(removed)) {
       if ( this.userConfig && key in this.userConfig ) {
-        logWarn('bldr', `\`${key}\` config was removed in bldr 3 and is ignored: ${hint}.`);
+        logWarn('bldr', `\`${key}\` config was removed in bldr v3 and is ignored: ${hint}.`);
       }
     }
   }
@@ -506,11 +506,11 @@ export class BldrConfig {
 
   /**
    * @method rollupToRolldown
-   * @description Map a bldr 2 `rollup` config onto `rolldown`, warning about options that no longer apply.
+   * @description Map a bldr v2 `rollup` config onto `rolldown`, warning about options that no longer apply.
    * @private
    */
   #rollupToRolldown(rollup: BldrRollupSettings): BldrRolldownSettings {
-    logWarn('bldr', '`rollup` config is deprecated in bldr 3: rename it to `rolldown` (and `inputPlugins` to `plugins`).');
+    logWarn('bldr', '`rollup` config is deprecated in bldr v3: rename it to `rolldown` (and `inputPlugins` to `plugins`).');
 
     const ignored = ['useBabel', 'babelPluginOptions', 'useSWC', 'swcPluginOptions', 'terserOptions', 'overrideInputPlugins', 'overrideOutputPlugins']
       .filter((key) => key in rollup);

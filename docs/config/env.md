@@ -1,4 +1,4 @@
-# Enviornment Configuration
+# Environment Configuration
 
 Projects can have many parts. Some may have just one source for assets, some may have multiple. For example, you may be working on a theme for a CMS, but also need bldr to process assets for a plugin. 
 
@@ -67,7 +67,7 @@ export default bldrConfig({
 
 ## Running Environments
 
-The `--env=key_name` (or `-e key_name`) command option can be added to either the `dev` or `build` commands. When running this command, make sure that the value for the option matches a key eithin the `env` object.
+The `--env=key_name` (or `-e key_name`) command option can be added to either the `dev` or `build` commands. When running this command, make sure that the value for the option matches a key within the `env` object.
 
 
 ## Considerations
@@ -89,7 +89,7 @@ const themeCSS = [
 
 export default bldrConfig({
   css: [
-    themeCSS,
+    ...themeCSS,
     {
       src: './path/to/plugin/src/css/**/*.css',
       dest: './path/to/plugin/build/css/',

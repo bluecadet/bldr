@@ -4,6 +4,10 @@ outline: deep
 
 # Rollup:
 
+::: warning bldr v2
+These docs are for bldr v2. See the [latest docs](/) or [upgrading to bldr v3](/upgrading).
+:::
+
 Rollup is used to process javascript during production runs (`bldr build`). 
 
 The `rollup` key in bldrConfig has the following options:
@@ -50,6 +54,7 @@ Options to pass to terser. See https://terser.org/docs/options/
 
 The following options are only applied if the `sdc` config key exists, and only applies to files that are processed within the `sdc.directory` path:
 
+
 ::: info Options
 
 #### bundle
@@ -71,7 +76,6 @@ Set to false to prevent js files from minifying (default: value of `useTerser`)
 Customize the format of the processed files
 
 :::
-
 
 ### inputOptions: 
 
@@ -126,7 +130,7 @@ import {bldrConfig} from '@bluecadet/bldr/config';
 
 export default bldrConfig({
   rollup: {
-    useBabel: false,
+    useBabel: true,
     babelPluginOptions: {babelHelpers: 'bundled' },
     useSWC: false,
     swcPluginOptions: {},
@@ -140,7 +144,7 @@ export default bldrConfig({
     inputOptions: {},
     inputPlugins: [],
     overrideInputPlugins: false,
-    outputOptions: {},
+    outputOptions: { format: 'iife' },
     outputPlugins: [],
     overrideOutputPlugins: false,
   }

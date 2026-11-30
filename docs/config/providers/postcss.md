@@ -35,3 +35,9 @@ export default (ctx) => ({
   plugins: buildPluginArray(ctx)
 })
 ```
+
+## Syntax
+
+By default, bldr parses `.css` and `.pcss` files with [postcss-scss](https://github.com/postcss/postcss-scss), so `//` comments and nested rules don't cause parse errors. To use a different syntax, set `syntax` in the `options` your `postcss.config.js` returns.
+
+In `dev`, a sourcemap is written next to each css file. In `build`, no sourcemaps are written. A `map` set in the `options` your `postcss.config.js` returns replaces this.

@@ -4,6 +4,10 @@ outline: deep
 
 # Biome
 
+::: warning bldr v2
+These docs are for bldr v2. See the [latest docs](/) or [upgrading to bldr v3](/upgrading).
+:::
+
 Biome can be used to lint files via the `biomejs` cli. This means bldr will call the version of biome that is used in the project, rather than using a specific version of Biome _within_ bldr. As such, you will need to install biome in order to use it as a linting option.
 
 ## Usage

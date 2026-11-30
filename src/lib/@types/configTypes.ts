@@ -13,19 +13,19 @@ export interface ConfigSettings {
   env?: EnvObject;
   sdc?: BldrSDCSettings;
   rolldown?: BldrRolldownSettings;
-  /** @deprecated renamed to `rolldown` in bldr 3 */
+  /** @deprecated renamed to `rolldown` in bldr v3 */
   rollup?: BldrRollupSettings;
-  /** @deprecated bldr 3 uses Rolldown for dev builds; esbuild options are ignored */
+  /** @deprecated bldr v3 uses Rolldown for dev builds; esbuild options are ignored */
   esBuild?: unknown;
   /** Runs in `bldr dev` before a changed css/sass/js file is rebuilt, e.g. to lint or format it. */
   onChange?: OnChangeHook;
-  /** @deprecated linting was removed in bldr 3; run eslint yourself */
+  /** @deprecated linting was removed in bldr v3; run eslint yourself */
   eslint?: unknown;
-  /** @deprecated linting was removed in bldr 3; use biome */
+  /** @deprecated linting was removed in bldr v3; use biome */
   stylelint?: unknown;
-  /** @deprecated linting was removed in bldr 3; run biome from npm scripts or `onChange` */
+  /** @deprecated linting was removed in bldr v3; run biome from npm scripts or `onChange` */
   biome?: unknown;
-  /** @deprecated Sass always uses the modern API in bldr 3 */
+  /** @deprecated Sass always uses the modern API in bldr v3 */
   sassConfig?: unknown;
   browsersync?: browsersyncSettings;
 }
@@ -131,7 +131,7 @@ export interface BldrSDCRolldownSettings {
 
 
 /**
- * @deprecated bldr 3 bundles with Rolldown. Rename `rollup` to `rolldown`; `inputPlugins` becomes
+ * @deprecated bldr v3 bundles with Rolldown. Rename `rollup` to `rolldown`; `inputPlugins` becomes
  * `plugins`. Babel, SWC, and Terser options are no longer used.
  */
 export interface BldrRollupSettings {

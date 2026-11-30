@@ -4,6 +4,10 @@ outline: deep
 
 # ESLint
 
+::: warning bldr v2
+These docs are for bldr v2. See the [latest docs](/) or [upgrading to bldr v3](/upgrading).
+:::
+
 ESLint is used to lint javascript files during `dev`, `build`, and `lint` commands. 
 
 The `eslint` key in bldrConfig has the following options:
@@ -46,6 +50,6 @@ export default bldrConfig({
 
 ## ESLint Config File
 
-See [Bldr Provided ESLint Config](/config/eslint-bldr-instance) for information on using Bldr's current version of ESLint.
+See [Bldr Provided ESLint Config](/v2/config/eslint-bldr-instance) for information on using Bldr's current version of ESLint.
 
 See https://eslint.org/docs/latest/use/configure/configuration-files for information on creating ESLint config files.

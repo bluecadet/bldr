@@ -14,27 +14,29 @@ The `browsersync` key in bldrConfig has the following options:
 
 `boolean | null` - Default: `false`
 
-Set to `true` to prevent a browsersync instance from being created when running `dev`
+Set to `true` to prevent a browsersync instance from being created when running `dev`. Browsersync runs unless this is set.
 
 ### instanceName
 
-`boolean | null` - Default: `null`
+`string` - Default: `bldr-` plus a random number
 
 Name of the instance that gets created when Browsersync instance is created. Useful if you ever need to access the browsersync instance externally. See [browsersync.create](https://browsersync.io/docs/api#api-create)
 
 
 ### Browsersync Options
 
-The `browsersync` object will be passed to the browersync instance, so any of the [options provided by browsersync](https://browsersync.io/docs/options) cab be added. 
+The `browsersync` object will be passed to the browersync instance, so any of the [options provided by browsersync](https://browsersync.io/docs/options) can be added. 
 
 #### To proxy your local dev env:
 
-```js
-import {bldrConfig} from '@bluecadet/bldr/config';
+The proxy url is usually different for each developer, so set it in [`bldr.local.config.js`](/config/local-config):
 
-export default bldrConfig({
+```js
+import { bldrLocalConfig } from '@bluecadet/bldr/config';
+
+export default bldrLocalConfig({
   browsersync: {
-    port: 'https://[LOCAL-DEV-DOMAIN]'
+    proxy: 'https://[LOCAL-DEV-DOMAIN]'
   }
 });
 ```
@@ -46,7 +48,7 @@ import {bldrConfig} from '@bluecadet/bldr/config';
 export default bldrConfig({
   browsersync: {
     disable: false,
-    instanceName: null,
+    instanceName: 'bldr-123', // random number by default
     // ...additional browsersync options
   },
 })

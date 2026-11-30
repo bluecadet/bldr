@@ -120,13 +120,13 @@ export default bldrConfig({
   });
 });
 
-describe('removed in bldr 3', () => {
+describe('removed in bldr v3', () => {
   it('`bldr lint` exits 1 and says what to run instead', (t) => {
     const dir = setup('basic');
     t.after(() => cleanup(dir));
     const r = bldr(dir, 'lint');
     assert.equal(r.code, 1);
-    assert.match(r.out, /`bldr lint` was removed in bldr 3/);
+    assert.match(r.out, /`bldr lint` was removed in bldr v3/);
   });
 
   it('warns that sassConfig is ignored, and sass still builds', (t) => {
@@ -140,7 +140,7 @@ export default bldrConfig({
 `);
     const r = bldr(dir, 'build');
     assert.equal(r.code, 0, r.out);
-    assert.match(r.out, /`sassConfig` config was removed in bldr 3/);
+    assert.match(r.out, /`sassConfig` config was removed in bldr v3/);
     assert.ok(exists(dir, 'dist/scss/main.css'));
   });
 });
@@ -234,11 +234,11 @@ describe('drupal-sdc: theme assets + single directory components', () => {
       assert.match(js, /\bexport\b/);
     });
 
-    it('still builds an unmigrated bldr 2 config, warning about each removed key', () => {
+    it('still builds an unmigrated bldr v2 config, warning about each removed key', () => {
       assert.match(b.result.out, /`rollup` config is deprecated/);
       assert.match(b.result.out, /Ignoring rollup\.useSWC/);
       for (const key of ['eslint', 'stylelint', 'biome']) {
-        assert.match(b.result.out, new RegExp(`\`${key}\` config was removed in bldr 3`));
+        assert.match(b.result.out, new RegExp(`\`${key}\` config was removed in bldr v3`));
       }
     });
 

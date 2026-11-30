@@ -28,11 +28,11 @@ export default bldrConfig({
   },
   // v3 per-file hook (e.g. 'npx @biomejs/biome check --write'); here a script that logs the path.
   onChange: 'node on-change.mjs',
-  // bldr 2 lint config, left on purpose: v3 must warn and ignore it.
+  // bldr v2 lint config, left on purpose: v3 must warn and ignore it.
   eslint: { useEslint: false },
   stylelint: { useStyleLint: false },
   biome: { useBiome: false },
-  // bldr 2 `rollup` config, left unmigrated on purpose: v3 must warn and still build it.
+  // bldr v2 `rollup` config, left unmigrated on purpose: v3 must warn and still build it.
   rollup: {
     outputOptions: {
       format: 'iife',
