@@ -323,10 +323,11 @@ describe('output paths: a repo cannot redirect writes through symlinks', () => {
   after(() => cleanup(ctx.outside));
 
   /** Fixture with `link` (relative to the project) pointing at `target`; skips where symlinks need admin (Windows) */
-  const withSymlink = (t, link, target, type) => {
-    const dir = setup('drupal-sdc');
+  const withSymlink = (t, link, target, type, fixture = 'drupal-sdc') => {
+    const dir = setup(fixture);
     t.after(() => cleanup(dir));
     try {
+      fs.mkdirSync(path.dirname(path.join(dir, link)), { recursive: true });
       fs.symlinkSync(target, path.join(dir, link), type);
     } catch (error) {
       if ( error.code === 'EPERM' ) return t.skip('creating symlinks needs elevated rights here');
@@ -347,6 +348,37 @@ describe('output paths: a repo cannot redirect writes through symlinks', () => {
       assert.equal(fs.readFileSync(ctx.victim, 'utf8'), 'original');
     });
   }
+
+  it('refuses to write a plugin-emitted asset through a symlink', (t) => {
+    fs.writeFileSync(ctx.victim, 'original');
+    const dir = withSymlink(t, 'dist/js/extra.txt', ctx.victim, 'file', 'basic');
+    if ( !dir ) return;
+    fs.writeFileSync(path.join(dir, 'bldr.config.js'), `
+      import { bldrConfig } from '@bluecadet/bldr/config';
+      const emit = { name: 'emit', generateBundle() { this.emitFile({ type: 'asset', fileName: 'extra.txt', source: 'pwned' }); } };
+      export default bldrConfig({
+        js: [{ src: 'src/js/*.js', dest: 'dist/js/' }],
+        rolldown: { plugins: [emit] },
+        browsersync: { disable: true },
+      });
+    `);
+
+    const r = bldr(dir, 'build');
+    assert.notEqual(r.code, 0, r.out);
+    assert.match(r.out, /refusing to write .*extra\.txt.* it is a symlink/);
+    assert.equal(fs.readFileSync(ctx.victim, 'utf8'), 'original');
+  });
+
+  it('ignores a symlink at the map path when no external sourcemap is written (build)', (t) => {
+    fs.writeFileSync(ctx.victim, 'original');
+    const dir = withSymlink(t, 'dist/js/main.js.map', ctx.victim, 'file', 'basic');
+    if ( !dir ) return;
+
+    const r = bldr(dir, 'build');
+    assert.equal(r.code, 0, r.out);
+    assert.ok(fs.existsSync(path.join(dir, 'dist/js/main.js')));
+    assert.equal(fs.readFileSync(ctx.victim, 'utf8'), 'original');
+  });
 
   it('warns, but still builds, when an output directory resolves outside the project', (t) => {
     const dist = path.join(ctx.outside, 'dist');

@@ -98,15 +98,29 @@ export class RolldownProvider {
         if ( isDev || sdc.minify === false ) output.minify = false;
       }
 
-      // With `file` set Rolldown writes one bundle plus its sourcemap, so these are the only outputs
-      checkOutputPath(file);
-      checkOutputPath(`${file}.map`);
-
+      // Generate in memory and write each file ourselves, so every output (the bundle, an external
+      // sourcemap wherever sourcemapFileNames puts it, plugin-emitted assets) passes checkOutputPath.
+      // This writes exactly what bundle.write() would.
       const bundle = await rolldown(input);
+      let files;
       try {
-        await bundle.write(output);
+        ({ output: files } = await bundle.generate(output));
       } finally {
         await bundle.close();
+      }
+
+      const outputs = files.map((item) => ({
+        target: path.join(path.dirname(file), item.fileName),
+        content: item.type === 'chunk' ? item.code : item.source,
+      }));
+
+      // Check everything before writing anything, so a refused path leaves no partial output
+      for (const { target } of outputs) {
+        await ensureDirectory(path.dirname(target));
+        checkOutputPath(target);
+      }
+      for (const { target, content } of outputs) {
+        fs.writeFileSync(target, content);
       }
 
       logSuccess('rolldown', `${filename} processed`, (Date.now() - start) / 1000);
