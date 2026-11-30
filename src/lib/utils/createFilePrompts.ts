@@ -1,8 +1,8 @@
 import Module from "node:module";
 import { ConfigSettings, ProcessKey } from "../@types/configTypes";
+import { colors } from "./loggers.js";
 const require  = Module.createRequire(import.meta.url);
 const { prompt } = require('enquirer');
-const colors = require('colors');
 
 export const handlePathPrompt = async (processName: ProcessKey, ext: string, config: ConfigSettings) => {
   

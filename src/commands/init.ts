@@ -1,6 +1,6 @@
 import { CommandSettings } from "../lib/@types/commandSettings";
 import { BldrSettings } from "../lib/BldrSettings.js";
-import { logSuccess, logError } from "../lib/utils/loggers.js";
+import { logSuccess, logError, colors } from "../lib/utils/loggers.js";
 import { ConfigSettings } from "../lib/@types/configTypes";
 import { handleBrowsersync, handlePathPrompt, handleReloadExtensions, handleSDC, handleWatchPaths } from "../lib/utils/createFilePrompts.js";
 import { configFileContent, localConfigFileContent } from "../lib/utils/configTemplates.js";
@@ -10,7 +10,6 @@ import Module from "node:module";
 
 const require  = Module.createRequire(import.meta.url);
 const { prompt } = require('enquirer');
-const colors = require('colors');
 const settings = new BldrSettings();
 
 export default function init(commandOptions: CommandSettings) {
