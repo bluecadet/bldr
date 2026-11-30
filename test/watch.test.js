@@ -102,6 +102,11 @@ describe('dev watch mode (drupal-sdc)', { timeout: 120_000 }, () => {
       `${theme}/components/card/card.css`, '.watch-breakpoint');
   });
 
+  it('rebuilds all SDC css when a prepend file inside the components dir (outside assets/) changes', async () => {
+    await editAndExpect(`${theme}/components/_shared/tokens.css`, '\n.watch-shared-token { --x: 1; }\n',
+      `${theme}/components/card/card.css`, '.watch-shared-token');
+  });
+
   it('passes the path to a string hook as data, never as shell syntax', async () => {
     const file = `${theme}/assets/src/css/odd $(touch INJECTED) & name.css`;
     write(ctx.dir, file, '.odd { color: red; }\n');
@@ -196,5 +201,45 @@ export default bldrConfig({
       assert.ok(running <= 1, `hooks overlapped on one file:\n${log().join('\n')}`);
     }
     assert.match(read(ctx.dir, 'src/css/main.css'), /\.burst-two/, 'a hook overwrote the latest edit');
+  });
+});
+
+describe('dev watch mode: read-only onChange hook (a linter)', { timeout: 60_000 }, () => {
+  const ctx = {};
+
+  before(async () => {
+    ctx.dir = setup('basic');
+    // Reads the file, then takes a while, like a linter. Never writes. Records what it saw.
+    write(ctx.dir, 'bldr.config.js', `import fs from 'node:fs';
+import { bldrConfig } from '@bluecadet/bldr/config';
+export default bldrConfig({
+  css: [{ src: 'src/css/*.css', dest: 'dist/css/' }],
+  watchPaths: ['src'],
+  browsersync: { disable: true },
+  onChange: async (file) => {
+    const seen = fs.readFileSync(file, 'utf8').includes('.lint-two') ? 'two' : 'one';
+    await new Promise((r) => setTimeout(r, 300));
+    fs.appendFileSync('seen.log', seen + '\\n');
+  },
+});
+`);
+    ctx.dev = startDev(ctx.dir);
+    const ready = await waitFor(() => ctx.dev.output().includes('Ready and waiting for changes!'), 30_000);
+    assert.ok(ready, `watcher never became ready:\n${ctx.dev.output()}`);
+  });
+
+  after(async () => {
+    await ctx.dev?.stop();
+    cleanup(ctx.dir);
+  });
+
+  it('runs the hook on a save that lands while it is still checking the previous one', async () => {
+    append(ctx.dir, 'src/css/main.css', '\n.lint-one { color: red; }\n');
+    await new Promise((r) => setTimeout(r, 50)); // second save while the hook is mid-run
+    append(ctx.dir, 'src/css/main.css', '\n.lint-two { color: red; }\n');
+    const sawLatest = await waitFor(() => {
+      try { return read(ctx.dir, 'seen.log').split('\n').includes('two'); } catch { return false; }
+    }, 10_000);
+    assert.ok(sawLatest, `hook never checked the latest save:\n${(() => { try { return read(ctx.dir, 'seen.log'); } catch { return ''; } })()}`);
   });
 });

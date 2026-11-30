@@ -110,6 +110,7 @@ export class ChokidarProvider {
     if ( !hook ) return;
 
     const file = path.resolve(filepath);
+    const processed = this.#readOrNull(file);
 
     try {
       if ( typeof hook === 'function' ) {
@@ -123,8 +124,9 @@ export class ChokidarProvider {
       const output = `${error?.stdout ?? ''}${error?.stderr ?? ''}`.trim();
       logWarn('onChange', output || `${error}`);
     } finally {
-      // Remember what the hook left behind so the change event from its own write is skipped
-      this.hookResults.set(file, this.#readOrNull(file));
+      // Remember the content this hook ran on. Anything different (a save that landed while
+      // it ran, or a formatter's changes) gets its own hook run; identical rewrites are skipped.
+      this.hookResults.set(file, processed);
     }
   }
 
@@ -150,13 +152,33 @@ export class ChokidarProvider {
 
   /**
    * @method #isHookEcho
-   * @description True when a change event is just the onChange hook's own write: the file
-   * still holds exactly what the hook left, and that content has already been rebuilt.
-   * Stops hooks that always rewrite files from looping. Real edits change the content.
+   * @description True when the file still holds exactly the content the onChange hook last
+   * ran on (and that was rebuilt), i.e. the event is a hook rewriting identical bytes.
+   * Stops hooks that always rewrite files from looping. Any new content, from the user or
+   * from a formatter's changes, runs the hook again; an idempotent formatter then settles.
    */
   #isHookEcho(filepath: string): boolean {
     const file = path.resolve(filepath);
     return this.hookResults.has(file) && this.hookResults.get(file) === this.#readOrNull(file);
+  }
+
+
+  /**
+   * @method #buildSdcStyleDependencies
+   * @description Rebuild sdc.assetDependencies css/sass (e.g. a storybook bundle of all SDC css)
+   */
+  async #buildSdcStyleDependencies() {
+    const deps = this.bldrConfig?.sdcAssetDependencies;
+    if ( !deps?.css && !deps?.sass ) return;
+
+    logGrayText(this.SDCAssetDepBuildMessage);
+    for (const dep in deps.css ?? {}) {
+      await this.Postcss.buildAssetGroup(deps.css[dep]);
+    }
+    for (const dep in deps.sass ?? {}) {
+      await this.Sass?.buildAssetGroup(deps.sass[dep]);
+    }
+    logGrayText(this.SDCAssetDepDoneMessage);
   }
 
 
@@ -215,9 +237,11 @@ export class ChokidarProvider {
     }
 
     const isSDCFile = this.#checkIsSDCFile(filepath);
+    const isWrapper = this.#isSDCCssWrapper(filepath);
 
     // Ignore files that are SDC files but are not in the SDC asset subdirectory
-    if ( isSDCFile && !path.dirname(filepath).endsWith(this.bldrConfig.sdcAssetSubDirectory) ) {
+    // (sdc.css.prepend/append files may live there and still need handling)
+    if ( isSDCFile && !isWrapper && !path.dirname(filepath).endsWith(this.bldrConfig.sdcAssetSubDirectory) ) {
       return;
     }
 
@@ -229,27 +253,15 @@ export class ChokidarProvider {
     // Process css files
     if ( (ext === 'css') || (ext === 'pcss') ) {
 
-      if ( isSDCFile && this.bldrConfig.sdcProcessAssetGroups.css?.[filepath] ) {
-        if ( this.bldrConfig?.sdcAssetDependencies?.css || this.bldrConfig?.sdcAssetDependencies?.sass ) {
-          logGrayText(this.SDCAssetDepBuildMessage);
-          if ( this.bldrConfig?.sdcAssetDependencies?.css ) {
-            for (const dep in this.bldrConfig.sdcAssetDependencies.css) {
-              await this.Postcss.buildAssetGroup(this.bldrConfig.sdcAssetDependencies.css[dep]);
-            }
-          }
-          if ( this.bldrConfig?.sdcAssetDependencies?.sass ) {
-            for (const dep in this.bldrConfig.sdcAssetDependencies.sass) {
-              await this.Sass?.buildAssetGroup(this.bldrConfig.sdcAssetDependencies.sass[dep]);
-            }
-          }
-          logGrayText(this.SDCAssetDepDoneMessage);
-        }
+      if ( isWrapper ) {
+        // Inlined into every SDC css file (even if it is also an entry): rebuild all css
+        await this.#buildSdcStyleDependencies();
+        await this.Postcss.buildProcessBundle();
+      } else if ( isSDCFile && this.bldrConfig.sdcProcessAssetGroups.css?.[filepath] ) {
+        await this.#buildSdcStyleDependencies();
         await this.Postcss.buildAssetGroup(this.bldrConfig.sdcProcessAssetGroups.css[filepath]);
       } else if ( this.bldrConfig.processAssetGroups.css?.[filepath] ) {
         await this.Postcss.buildAssetGroup(this.bldrConfig.processAssetGroups.css[filepath]);
-      } else if ( this.#isSDCCssWrapper(filepath) ) {
-        // An sdc.css.prepend/append file is inlined into every SDC css file: rebuild them all
-        await this.Postcss.buildProcessBundle();
       } else {
         await this.Postcss.buildProcessAssetGroupsBundle();
       }
@@ -262,20 +274,7 @@ export class ChokidarProvider {
     if ( (ext === 'sass' || ext === 'scss') && this.Sass ) {
       
       if ( isSDCFile && this.bldrConfig.sdcProcessAssetGroups.sass?.[filepath] ) {
-        if ( this.bldrConfig?.sdcAssetDependencies?.css || this.bldrConfig?.sdcAssetDependencies?.sass ) {
-          logGrayText(this.SDCAssetDepBuildMessage);
-          if ( this.bldrConfig?.sdcAssetDependencies?.css ) {
-            for (const dep in this.bldrConfig.sdcAssetDependencies.css) {
-              await this.Postcss.buildAssetGroup(this.bldrConfig.sdcAssetDependencies.css[dep]);
-            }
-          }
-          if ( this.bldrConfig?.sdcAssetDependencies?.sass ) {
-            for (const dep in this.bldrConfig.sdcAssetDependencies.sass) {
-              await this.Sass?.buildAssetGroup(this.bldrConfig.sdcAssetDependencies.sass[dep]);
-            }
-          }
-          logGrayText(this.SDCAssetDepDoneMessage);
-        }
+        await this.#buildSdcStyleDependencies();
         await this.Sass.buildAssetGroup(this.bldrConfig.sdcProcessAssetGroups.sass[filepath]);
       } else if ( this.bldrConfig.processAssetGroups.sass?.[filepath] ) {
         await this.Sass.buildProcessBundle();

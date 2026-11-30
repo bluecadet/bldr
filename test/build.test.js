@@ -217,10 +217,10 @@ describe('drupal-sdc: theme assets + single directory components', () => {
       assert.ok(before >= 0 && card > before && after > card, `unexpected order:\n${css}`);
     });
 
-    it('keeps a component\'s leading @import first, prepending after it', () => {
+    it('keeps a component\'s leading @layer statement and @import first, prepending after them', () => {
       const css = read(b.dir, `${theme}/components/promo/promo.css`);
-      const [imp, before, promo] = ["@import 'shared/promo-tokens.css'", '.sdc-prepended-breakpoints', '.promo'].map((s) => css.indexOf(s));
-      assert.ok(imp >= 0 && before > imp && promo > before, `unexpected order:\n${css}`);
+      const order = ['@layer reset, theme;', "@import 'shared/promo-tokens.css'", '.sdc-prepended-breakpoints', '.promo'].map((s) => css.indexOf(s));
+      assert.ok(order[0] >= 0 && order.every((pos, i) => i === 0 || pos > order[i - 1]), `unexpected order:\n${css}`);
     });
 
     it('does not wrap theme css or SDC sass', () => {

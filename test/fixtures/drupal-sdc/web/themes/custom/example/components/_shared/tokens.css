@@ -1,0 +1,4 @@
+/* shared tokens living inside the components dir, outside any assets/ folder */
+.sdc-shared-tokens {
+  --space: 8px;
+}

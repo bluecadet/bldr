@@ -17,7 +17,7 @@ export default bldrConfig({
     directory: `${themepath}/components`,
     assetSubDirectory: 'assets',
     css: {
-      prepend: [`${themepath}/assets/src/css/base/breakpoints.css`],
+      prepend: [`${themepath}/assets/src/css/base/breakpoints.css`, `${themepath}/components/_shared/tokens.css`],
       append: [`${themepath}/assets/src/css/base/after.css`],
     },
     assetDependencies: {

@@ -6,8 +6,9 @@ import { createRequire } from 'node:module';
 import { logError, logPostCssErrorMessage, logSuccess } from '../utils/loggers.js';
 import { ensureDirectory } from '../utils/ensureDirectory.js';
 
-// Whitespace, comments, and @charset/@import statements at the top of a css file
-const LEADING_IMPORTS = /^(?:\s+|\/\*[\s\S]*?\*\/|@(?:charset|import)\b[^;]*;)*/;
+// Whitespace, comments, and the statements CSS allows before style rules: @charset, @import,
+// and statement-form @layer (`@layer a, b;`, never a `@layer x { ... }` block).
+const LEADING_IMPORTS = /^(?:\s+|\/\*[\s\S]*?\*\/|@(?:charset|import)\b[^;]*;|@layer\b[^;{]*;)*/;
 
 
 export class PostcssProvider {
@@ -125,7 +126,7 @@ export class PostcssProvider {
 
     const read = (files: string[] = []) => files.map((file) => fs.readFileSync(path.resolve(file), 'utf8'));
 
-    // @import/@charset must stay first or import plugins skip them, so prepend after them
+    // @charset/@layer/@import must stay first or import plugins skip them, so prepend after them
     const head = source.match(LEADING_IMPORTS)?.[0] ?? '';
     return [head, ...read(wrap.prepend), source.slice(head.length), ...read(wrap.append)].join('\n');
   }
