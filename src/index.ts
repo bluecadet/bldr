@@ -9,11 +9,6 @@ const handleInit = async (commandOptions: CommandSettings) => {
   run.default(commandOptions);
 }
 
-const handleLint = async (commandOptions: CommandSettings) => {
-  let run = await import('./commands/lint.js');
-  run.default(commandOptions);
-}
-
 const bldrCLI = new Command();
 
 bldrCLI
@@ -45,9 +40,11 @@ bldrCLI
 
 bldrCLI
   .command('lint')
-  .description('lint files')
-  .action((_options, cmd) => {
-    handleLint(cmd.optsWithGlobals());
+  .description('removed in bldr 3: run your linter directly')
+  .action(() => {
+    // Kept so `"lint": "bldr lint"` scripts fail with directions instead of "unknown command"
+    console.error('`bldr lint` was removed in bldr 3. Run your linter directly, e.g. `npx @biomejs/biome check .`');
+    process.exit(1);
   });
 
 bldrCLI

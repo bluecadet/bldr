@@ -1,0 +1,7 @@
+/* promo: starts with @layer + @import, like a component pulling in a layered partial */
+@layer reset, theme;
+@import 'shared/promo-tokens.css' layer(reset);
+
+.promo {
+  color: red;
+}

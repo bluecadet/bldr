@@ -26,6 +26,15 @@ describe('broken sources exit 1', () => {
 });
 
 describe('config errors', () => {
+  it('fails when an sdc.css.prepend file is missing', (t) => {
+    const dir = setup('drupal-sdc');
+    t.after(() => cleanup(dir));
+    fs.rmSync(path.join(dir, 'web/themes/custom/example/assets/src/css/base/breakpoints.css'));
+    const r = bldr(dir, 'build');
+    assert.equal(r.code, 1);
+    assert.match(r.out, /breakpoints\.css/);
+  });
+
   it('fails without a bldr.config.js', (t) => {
     const dir = setup('basic');
     t.after(() => cleanup(dir));

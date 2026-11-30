@@ -5,10 +5,16 @@ import { RolldownProvider } from './RolldownProvider.js';
 import { PostcssProvider } from './PostcssProvider.js';
 import { SassProvider } from './SassProvider.js';
 import { BrowsersyncProvider } from './BrowsersyncProvider.js';
-import { logAction, logGrayText } from '../utils/loggers.js';
-import { EslintProvider } from './EslintProvider.js';
-import { StylelintProvider } from './StylelintProvider.js';
-import { BiomeProvider } from './BiomeProvider.js';
+import { logAction, logGrayText, logWarn } from '../utils/loggers.js';
+import { exec, execFile } from 'node:child_process';
+import fs from 'node:fs';
+import { promisify } from 'node:util';
+
+const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
+
+// File types bldr rebuilds on change; `onChange` runs for these only
+const REBUILD_EXTENSIONS = ['css', 'pcss', 'sass', 'scss', 'js', 'ts'];
 
 export class ChokidarProvider {
 
@@ -22,10 +28,12 @@ export class ChokidarProvider {
   private Postcss: PostcssProvider;
   private Sass: SassProvider;
   private Browsersync: BrowsersyncProvider;
-  private EsLint: EslintProvider;
-  private Stylelint: StylelintProvider;
-  private Biome: BiomeProvider;
-  private isSDCFile: boolean = false;
+  /** Content the onChange hook last ran on, keyed by absolute path */
+  private hookRanOn = new Map<string, string | null>();
+  /** Content of the changed file when its last rebuild started, keyed by absolute path */
+  private builtFrom = new Map<string, string | null>();
+  /** Tail of each file's change queue, keyed by absolute path */
+  private changeQueue = new Map<string, Promise<void>>();
   private SDCAssetDepBuildMessage: string = '[building sdc dependency assets]';
   private SDCAssetDepDoneMessage: string = '[building sdc asset]';
 
@@ -36,9 +44,6 @@ export class ChokidarProvider {
     this.Postcss     = PostcssProvider._instance;
     this.Sass        = SassProvider._instance;
     this.Rolldown    = RolldownProvider._instance;
-    this.EsLint      = EslintProvider._instance;
-    this.Stylelint   = StylelintProvider._instance;
-    this.Biome       = BiomeProvider._instance;
   }
 
 
@@ -98,13 +103,136 @@ export class ChokidarProvider {
   }
 
   /**
-   * @method #changeFile
-   * @description Handles file changes in Chokidar
-   * @param {string} filepath - The path to the file that changed
-   * @returns {Promise<void>}
-   * @memberof ChokidarProvider
+   * @method #runOnChange
+   * @description Run the user's `onChange` hook (e.g. a linter/formatter) on a changed file.
+   * Failures are reported but never block the rebuild.
    */
-  async #changeFile(filepath: string) {
+  async #runOnChange(filepath: string) {
+    const hook = this.bldrConfig.userConfig?.onChange;
+    if ( !hook ) return;
+
+    const file = path.resolve(filepath);
+    const processed = this.#readOrNull(file);
+
+    try {
+      if ( typeof hook === 'function' ) {
+        await hook(file);
+      } else {
+        const { stdout, stderr } = await this.#runHookCommand(hook, file);
+        if ( stdout.trim() ) console.log(stdout.trimEnd());
+        if ( stderr.trim() ) console.error(stderr.trimEnd());
+      }
+    } catch (error: any) {
+      const output = `${error?.stdout ?? ''}${error?.stderr ?? ''}`.trim();
+      logWarn('onChange', output || `${error}`);
+    } finally {
+      // Anything different (a save that landed while it ran, or a formatter's changes) gets
+      // its own hook run later; identical rewrites don't.
+      this.hookRanOn.set(file, processed);
+    }
+  }
+
+
+  /**
+   * @method #runHookCommand
+   * @description Run a string hook with the file path appended as data, never as shell syntax.
+   */
+  #runHookCommand(command: string, file: string) {
+    if ( process.platform === 'win32' ) {
+      // cmd.exe treats & | < > ^ literally inside double quotes, and Windows paths can't
+      // contain ". Only %VAR% still expands, so refuse paths containing %.
+      if ( file.includes('%') ) {
+        return Promise.reject(new Error(`skipped ${file}: paths containing "%" can't be passed safely to cmd.exe`));
+      }
+      return execAsync(`${command} "${file}"`);
+    }
+
+    // POSIX: the path is a positional argument ("$1"), so the shell never parses it
+    return execFileAsync('/bin/sh', ['-c', `${command} "$1"`, 'onChange', file]);
+  }
+
+
+  /**
+   * @method #buildSdcStyleDependencies
+   * @description Rebuild sdc.assetDependencies css/sass (e.g. a storybook bundle of all SDC css)
+   */
+  async #buildSdcStyleDependencies() {
+    const deps = this.bldrConfig?.sdcAssetDependencies;
+    if ( !deps?.css && !deps?.sass ) return;
+
+    logGrayText(this.SDCAssetDepBuildMessage);
+    for (const dep in deps.css ?? {}) {
+      await this.Postcss.buildAssetGroup(deps.css[dep]);
+    }
+    for (const dep in deps.sass ?? {}) {
+      await this.Sass?.buildAssetGroup(deps.sass[dep]);
+    }
+    logGrayText(this.SDCAssetDepDoneMessage);
+  }
+
+
+  #isSDCCssWrapper(filepath: string): boolean {
+    const wrap = this.bldrConfig.userConfig?.sdc?.css;
+    const file = path.resolve(filepath);
+    return [...(wrap?.prepend ?? []), ...(wrap?.append ?? [])].some((f) => path.resolve(f) === file);
+  }
+
+
+  #readOrNull(file: string): string | null {
+    try {
+      return fs.readFileSync(file, 'utf8');
+    } catch {
+      return null;
+    }
+  }
+
+
+  /**
+   * @method #changeFile
+   * @description Queue a change: events for the same file run one at a time (hook, then
+   * rebuild), so a slow onChange hook never overlaps itself or overwrites a newer save.
+   * Different files still build in parallel. Afterwards the file is re-checked: chokidar
+   * drops change events that land within 50ms of the previous one, so a save made while
+   * we worked may have no event of its own.
+   */
+  #changeFile(filepath: string): Promise<void> {
+    const key  = path.resolve(filepath);
+    const prev = this.changeQueue.get(key) ?? Promise.resolve();
+    const run  = prev
+      .then(() => this.#handleChange(filepath))
+      .then(() => {
+        if ( this.#isStale(key) ) this.#changeFile(filepath);
+      })
+      .catch((error) => logWarn('bldr', `${error}`));
+
+    this.changeQueue.set(key, run);
+    run.then(() => {
+      if ( this.changeQueue.get(key) === run ) this.changeQueue.delete(key);
+    });
+
+    return run;
+  }
+
+
+  /**
+   * @method #isStale
+   * @description True when a rebuilt file's content no longer matches what was last built
+   * (or, with an onChange hook, what the hook last ran on).
+   */
+  #isStale(file: string): boolean {
+    if ( !this.builtFrom.has(file) ) return false;
+    const now = this.#readOrNull(file);
+    const hook = this.bldrConfig.userConfig?.onChange;
+    return now !== this.builtFrom.get(file) || Boolean(hook && now !== this.hookRanOn.get(file));
+  }
+
+
+  /**
+   * @method #handleChange
+   * @description Handles a single file change: optional onChange hook, then rebuild
+   * @param {string} filepath - The path to the file that changed
+   */
+  async #handleChange(filepath: string) {
 
     const ext = path.extname(filepath).replace('.', '');
 
@@ -114,32 +242,43 @@ export class ChokidarProvider {
       return;
     }
 
-    this.#checkIsSDCFile(filepath);
+    const isSDCFile = this.#checkIsSDCFile(filepath);
+    const isWrapper = this.#isSDCCssWrapper(filepath);
 
     // Ignore files that are SDC files but are not in the SDC asset subdirectory
-    if ( this.isSDCFile && !path.dirname(filepath).endsWith(this.bldrConfig.sdcAssetSubDirectory) ) {
+    // (sdc.css.prepend/append files may live there and still need handling)
+    if ( isSDCFile && !isWrapper && !path.dirname(filepath).endsWith(this.bldrConfig.sdcAssetSubDirectory) ) {
       return;
+    }
+
+    if ( REBUILD_EXTENSIONS.includes(ext) ) {
+      const file = path.resolve(filepath);
+
+      if ( this.bldrConfig.userConfig?.onChange ) {
+        // Run the hook only on content it hasn't seen (an identical rewrite is its own echo)
+        if ( this.#readOrNull(file) !== this.hookRanOn.get(file) ) {
+          await this.#runOnChange(filepath);
+        }
+
+        // Skip the rebuild only if the output already reflects exactly this content. Without
+        // a hook every event rebuilds, so `touch` still forces a rebuild.
+        if ( this.builtFrom.has(file) && this.#readOrNull(file) === this.builtFrom.get(file) ) {
+          return;
+        }
+      }
+
+      this.builtFrom.set(file, this.#readOrNull(file));
     }
 
     // Process css files
     if ( (ext === 'css') || (ext === 'pcss') ) {
-      await this.Stylelint.lintFile(filepath);
 
-      if ( this.isSDCFile && this.bldrConfig.sdcProcessAssetGroups.css?.[filepath] ) {
-        if ( this.bldrConfig?.sdcAssetDependencies?.css || this.bldrConfig?.sdcAssetDependencies?.sass ) {
-          logGrayText(this.SDCAssetDepBuildMessage);
-          if ( this.bldrConfig?.sdcAssetDependencies?.css ) {
-            for (const dep in this.bldrConfig.sdcAssetDependencies.css) {
-              await this.Postcss.buildAssetGroup(this.bldrConfig.sdcAssetDependencies.css[dep]);
-            }
-          }
-          if ( this.bldrConfig?.sdcAssetDependencies?.sass ) {
-            for (const dep in this.bldrConfig.sdcAssetDependencies.sass) {
-              await this.Sass?.buildAssetGroup(this.bldrConfig.sdcAssetDependencies.sass[dep]);
-            }
-          }
-          logGrayText(this.SDCAssetDepDoneMessage);
-        }
+      if ( isWrapper ) {
+        // Inlined into every SDC css file (even if it is also an entry): rebuild all css
+        await this.#buildSdcStyleDependencies();
+        await this.Postcss.buildProcessBundle();
+      } else if ( isSDCFile && this.bldrConfig.sdcProcessAssetGroups.css?.[filepath] ) {
+        await this.#buildSdcStyleDependencies();
         await this.Postcss.buildAssetGroup(this.bldrConfig.sdcProcessAssetGroups.css[filepath]);
       } else if ( this.bldrConfig.processAssetGroups.css?.[filepath] ) {
         await this.Postcss.buildAssetGroup(this.bldrConfig.processAssetGroups.css[filepath]);
@@ -153,23 +292,9 @@ export class ChokidarProvider {
 
     // Process sass files
     if ( (ext === 'sass' || ext === 'scss') && this.Sass ) {
-      await this.Stylelint.lintFile(filepath);
       
-      if ( this.isSDCFile && this.bldrConfig.sdcProcessAssetGroups.sass?.[filepath] ) {
-        if ( this.bldrConfig?.sdcAssetDependencies?.css || this.bldrConfig?.sdcAssetDependencies?.sass ) {
-          logGrayText(this.SDCAssetDepBuildMessage);
-          if ( this.bldrConfig?.sdcAssetDependencies?.css ) {
-            for (const dep in this.bldrConfig.sdcAssetDependencies.css) {
-              await this.Postcss.buildAssetGroup(this.bldrConfig.sdcAssetDependencies.css[dep]);
-            }
-          }
-          if ( this.bldrConfig?.sdcAssetDependencies?.sass ) {
-            for (const dep in this.bldrConfig.sdcAssetDependencies.sass) {
-              await this.Sass?.buildAssetGroup(this.bldrConfig.sdcAssetDependencies.sass[dep]);
-            }
-          }
-          logGrayText(this.SDCAssetDepDoneMessage);
-        }
+      if ( isSDCFile && this.bldrConfig.sdcProcessAssetGroups.sass?.[filepath] ) {
+        await this.#buildSdcStyleDependencies();
         await this.Sass.buildAssetGroup(this.bldrConfig.sdcProcessAssetGroups.sass[filepath]);
       } else if ( this.bldrConfig.processAssetGroups.sass?.[filepath] ) {
         await this.Sass.buildProcessBundle();
@@ -184,10 +309,7 @@ export class ChokidarProvider {
     // Process js files
     if ( (ext === 'js' || ext === 'ts') && this.Rolldown ) {
 
-      await this.EsLint.lintFile(filepath);
-      await this.Biome.lintFile(filepath);
-
-      if ( this.isSDCFile && this.bldrConfig.sdcProcessAssetGroups.js?.[filepath] ) {
+      if ( isSDCFile && this.bldrConfig.sdcProcessAssetGroups.js?.[filepath] ) {
         if ( this.bldrConfig?.sdcAssetDependencies?.js ) {
           logGrayText(this.SDCAssetDepBuildMessage);
           for (const dep in this.bldrConfig.sdcAssetDependencies.js) {
@@ -244,18 +366,7 @@ export class ChokidarProvider {
    * @memberof ChokidarProvider
    */
   #checkIsSDCFile(filepath: string): boolean {
-    this.isSDCFile = false;
-
-    if ( this.bldrConfig?.sdcPaths ) {
-      for (const file of this.bldrConfig.sdcPaths) {
-        if (this.#isChildOfDir(filepath, file)) {
-          this.isSDCFile = true;
-          break;
-        }
-      }
-    }
-
-    return this.isSDCFile;
+    return (this.bldrConfig?.sdcPaths ?? []).some((dir: string) => this.#isChildOfDir(filepath, dir));
   }
 
 

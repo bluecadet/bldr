@@ -6,6 +6,10 @@ import { createRequire } from 'node:module';
 import { logError, logPostCssErrorMessage, logSuccess } from '../utils/loggers.js';
 import { ensureDirectory } from '../utils/ensureDirectory.js';
 
+// Whitespace, comments, and the statements CSS allows before style rules: @charset, @import,
+// and statement-form @layer (`@layer a, b;`, never a `@layer x { ... }` block).
+const LEADING_IMPORTS = /^(?:\s+|\/\*[\s\S]*?\*\/|@(?:charset|import)\b[^;]*;|@layer\b[^;{]*;)*/;
+
 
 export class PostcssProvider {
 
@@ -107,12 +111,31 @@ export class PostcssProvider {
    * @returns {Promise<void>}
    * @memberof PostcssProvider
    */
+  /**
+   * @description Read a css source, wrapping SDC files with `sdc.css.prepend` / `append` contents.
+   * Throws if a listed file is missing, which fails the build like any other css error.
+   */
+  #readSource(src: string): string {
+    const source = fs.readFileSync(src, 'utf8');
+    const wrap   = this.bldrConfig.userConfig?.sdc?.css;
+    const isSDC  = Boolean(this.bldrConfig.sdcProcessAssetGroups?.css?.[path.relative(process.cwd(), src)]);
+
+    if ( !wrap || !isSDC ) {
+      return source;
+    }
+
+    const read = (files: string[] = []) => files.map((file) => fs.readFileSync(path.resolve(file), 'utf8'));
+
+    // @charset/@layer/@import must stay first or import plugins skip them, so prepend after them
+    const head = source.match(LEADING_IMPORTS)?.[0] ?? '';
+    return [head, ...read(wrap.prepend), source.slice(head.length), ...read(wrap.append)].join('\n');
+  }
+
+
   async buildAssetGroup(assetGroup: ProcessAsset) {
 
     const start             = Date.now();
     const {src, dest}       = assetGroup;
-    const buffer            = fs.readFileSync(src);
-    const fileContent       = buffer.toString();
     const fileName          = path.basename(src);
     const fileBase          = path.basename(src, path.extname(src));
     const writeFileName     = `${fileBase}.css`;
@@ -127,6 +150,8 @@ export class PostcssProvider {
     const postCSSConfig = await this.postcssrc(ctx);
 
     try {
+
+      const fileContent = this.#readSource(src);
 
       // Run postcss process
       const postCssResult = await this.postcss(postCSSConfig.plugins).process(fileContent, {

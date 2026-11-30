@@ -86,7 +86,6 @@ describe('rolldown config', () => {
     write(dir, 'bldr.config.js', `import { bldrConfig } from '@bluecadet/bldr/config';
 export default bldrConfig({
   js: [{ src: 'src/js/*.js', dest: 'dist/js/' }],
-  eslint: { useEslint: false },
   ...${extra},
 });
 `);
@@ -118,6 +117,31 @@ export default bldrConfig({
     const { result } = buildWith(t, `{ esBuild: { plugins: [] } }`);
     assert.equal(result.code, 0, result.out);
     assert.match(result.out, /`esBuild` config was removed/);
+  });
+});
+
+describe('removed in bldr 3', () => {
+  it('`bldr lint` exits 1 and says what to run instead', (t) => {
+    const dir = setup('basic');
+    t.after(() => cleanup(dir));
+    const r = bldr(dir, 'lint');
+    assert.equal(r.code, 1);
+    assert.match(r.out, /`bldr lint` was removed in bldr 3/);
+  });
+
+  it('warns that sassConfig is ignored, and sass still builds', (t) => {
+    const dir = setup('basic');
+    t.after(() => cleanup(dir));
+    write(dir, 'bldr.config.js', `import { bldrConfig } from '@bluecadet/bldr/config';
+export default bldrConfig({
+  sass: [{ src: 'src/scss/*.scss', dest: 'dist/scss/' }],
+  sassConfig: { useLegacy: true },
+});
+`);
+    const r = bldr(dir, 'build');
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /`sassConfig` config was removed in bldr 3/);
+    assert.ok(exists(dir, 'dist/scss/main.css'));
   });
 });
 
@@ -187,15 +211,39 @@ describe('drupal-sdc: theme assets + single directory components', () => {
       assert.match(read(b.dir, `${theme}/components/hero/hero.css`), /\.hero \.title\{font-size:2rem\}/);
     });
 
+    it('wraps SDC css with sdc.css.prepend and append files, in order', () => {
+      const css = read(b.dir, `${theme}/components/card/card.css`);
+      const [before, card, after] = ['.sdc-prepended-breakpoints', '.card', '.sdc-appended-utilities'].map((s) => css.indexOf(s));
+      assert.ok(before >= 0 && card > before && after > card, `unexpected order:\n${css}`);
+    });
+
+    it('keeps a component\'s leading @layer statement and @import first, prepending after them', () => {
+      const css = read(b.dir, `${theme}/components/promo/promo.css`);
+      const order = ['@layer reset, theme;', "@import 'shared/promo-tokens.css'", '.sdc-prepended-breakpoints', '.promo'].map((s) => css.indexOf(s));
+      assert.ok(order[0] >= 0 && order.every((pos, i) => i === 0 || pos > order[i - 1]), `unexpected order:\n${css}`);
+    });
+
+    it('does not wrap theme css or SDC sass', () => {
+      assert.doesNotMatch(read(b.dir, `${theme}/assets/dist/css/main.css`), /sdc-prepended|sdc-appended/);
+      assert.doesNotMatch(read(b.dir, `${theme}/components/hero/hero.css`), /sdc-prepended|sdc-appended/);
+    });
+
     it('builds SDC js in sdcOptions.format (es)', () => {
       const js = read(b.dir, `${theme}/components/card/card.js`);
       assert.match(js, /card-ready/);
       assert.match(js, /\bexport\b/);
     });
 
-    it('still builds an unmigrated bldr 2 `rollup` config, warning about it', () => {
+    it('still builds an unmigrated bldr 2 config, warning about each removed key', () => {
       assert.match(b.result.out, /`rollup` config is deprecated/);
       assert.match(b.result.out, /Ignoring rollup\.useSWC/);
+      for (const key of ['eslint', 'stylelint', 'biome']) {
+        assert.match(b.result.out, new RegExp(`\`${key}\` config was removed in bldr 3`));
+      }
+    });
+
+    it('does not run onChange outside watch mode', () => {
+      assert.ok(!exists(b.dir, 'onchange.log'));
     });
   });
 

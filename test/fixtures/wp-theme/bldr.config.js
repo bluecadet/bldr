@@ -19,9 +19,6 @@ export default bldrConfig({
   js: [themeJS, storybookJS, editorJS],
   watchPaths: [themepath],
   reloadExtensions: ['twig', 'php', 'html'],
-  eslint: { useEslint: false },
-  stylelint: { useStyleLint: false },
-  biome: { useBiome: false },
   rolldown: {
     outputOptions: {
       format: 'iife',

@@ -100,11 +100,7 @@ export class SassProvider {
 
       await ensureDirectory(dest);
       
-      if ( this.bldrConfig?.sassConfig?.useLegacy ) {
-        result = await this.#legacy(src, dest);
-      } else {
-        result = await this.#build(src, dest);
-      }
+      result = await this.#build(src, dest);
 
       if ( !result?.css || !result.css.toString() ) {
         logError('sass', `no css found in ${src}`);
@@ -134,24 +130,6 @@ export class SassProvider {
       logError('sass', `${error}`, toBailOrNotToBail);
     }
     
-  }
-
-
-  /**
-   * @method #legacy
-   * @description Builds the process bundle for sass using the legacy method
-   * @param {string} src - The source file
-   * @param {string} dest - The destination directory
-   * @returns {Promise<void>}
-   * @memberof SassProvider
-   */
-  async #legacy(src: string, dest: string) {
-    return this.sass.renderSync({
-      file: src,
-      sourceMap: this.bldrConfig.isDev,
-      sourceMapContents: true,
-      style: this.bldrConfig.isDev ? 'expanded' : 'compressed',
-    });
   }
 
 

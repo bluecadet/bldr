@@ -17,10 +17,16 @@ export interface ConfigSettings {
   rollup?: BldrRollupSettings;
   /** @deprecated bldr 3 uses Rolldown for dev builds; esbuild options are ignored */
   esBuild?: unknown;
-  eslint?: BldrEsLintSettings;
-  stylelint?: BldrStyleLintSettings;
-  biome?: BldrBiomeSettings;
-  sassConfig?: BldrSassSettings;
+  /** Runs in `bldr dev` before a changed css/sass/js file is rebuilt, e.g. to lint or format it. */
+  onChange?: OnChangeHook;
+  /** @deprecated linting was removed in bldr 3; run eslint yourself */
+  eslint?: unknown;
+  /** @deprecated linting was removed in bldr 3; use biome */
+  stylelint?: unknown;
+  /** @deprecated linting was removed in bldr 3; run biome from npm scripts or `onChange` */
+  biome?: unknown;
+  /** @deprecated Sass always uses the modern API in bldr 3 */
+  sassConfig?: unknown;
   browsersync?: browsersyncSettings;
 }
 
@@ -142,40 +148,14 @@ export interface BldrRollupSettings {
 
 
 
-export interface BldrEsLintSettings {
-  /**
-   * set to false if eslint should not be ran. Default: true
-   */
-  useEslint?: boolean;
-  options?: any;
-  forceBuildIfError?: boolean;
-}
-
-
-export interface BldrStyleLintSettings {
-  useStyleLint?: boolean;
-  forceBuildIfError?: boolean;
-}
-
-
-export interface BldrBiomeSettings {
-  useBiome?: boolean;
-  dev?: boolean;
-  write?: boolean;
-  devWrite?: boolean;
-  devFormat?: boolean;
-  forceBuildIfError?: boolean;
-}
-
-
-export interface BldrSassSettings {
-
-  /**
-   * @description set to true if dart sass should use legacy api. Default: false
-   */
-  useLegacy?: boolean;
-
-}
+/**
+ * @description Called in `bldr dev` watch mode before bldr rebuilds a changed css/sass/js file.
+ * - string: a shell command; the changed file's quoted absolute path is appended, e.g.
+ *   `'npx @biomejs/biome check --write'`
+ * - function: called with the changed file's absolute path; may return a promise.
+ * Failures are logged and never block the rebuild.
+ */
+export type OnChangeHook = string | ((filepath: string) => void | Promise<void>);
 
 
 
@@ -199,7 +179,17 @@ export interface BldrSDCSettings {
     sass?: Array<AssetObject>;
   };
 
-
+  /**
+   * @description Files inlined into every SDC css/pcss file before postcss runs, e.g. shared
+   * breakpoints or custom media so components don't each need an `@import` with a relative path.
+   * Paths are relative to the project root. Contents are pasted as-is, so keep these files
+   * self-contained (relative `@import`s inside them would resolve from the component).
+   * Changing one of these files rebuilds all SDC css in `bldr dev`.
+   */
+  css?: {
+    prepend?: string[];
+    append?: string[];
+  };
 }
 
 

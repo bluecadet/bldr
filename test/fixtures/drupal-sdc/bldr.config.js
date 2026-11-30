@@ -16,12 +16,19 @@ export default bldrConfig({
   sdc: {
     directory: `${themepath}/components`,
     assetSubDirectory: 'assets',
+    css: {
+      prepend: [`${themepath}/assets/src/css/base/breakpoints.css`, `${themepath}/components/_shared/tokens.css`],
+      append: [`${themepath}/assets/src/css/base/after.css`],
+    },
     assetDependencies: {
       css: [storybookCSS],
       sass: [themeSass],
       js: [themeJS],
     },
   },
+  // v3 per-file hook (e.g. 'npx @biomejs/biome check --write'); here a script that logs the path.
+  onChange: 'node on-change.mjs',
+  // bldr 2 lint config, left on purpose: v3 must warn and ignore it.
   eslint: { useEslint: false },
   stylelint: { useStyleLint: false },
   biome: { useBiome: false },

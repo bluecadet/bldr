@@ -37,21 +37,6 @@ export const handlePathPrompt = async (processName: ProcessKey, ext: string, con
         dest: pathPrompt[`${processName}Dest`],
       }
     ];
-
-    if ( processName === 'sass' ) {
-      const sassPrompt = await prompt([
-        {
-          type: 'input',
-          name: `sassOpt`,
-          message: `${colors.cyan(`Use legacy api?`)}`,
-          initial: false,
-        }
-      ]);
-
-      config.sassConfig = {
-        useLegacy: sassPrompt.sassOpt
-      };
-    }
   }
 
   return config;
@@ -181,77 +166,6 @@ export const handleSDC = async (config: ConfigSettings) => {
 
 
 
-export const handleEsLint = async (config: ConfigSettings) => {
-  
-  const basePrompt = await prompt([
-    {
-      type: 'confirm',
-      name: 'use',
-      message: `${colors.blue(`Use EsLint?`)}`,
-      initial: true,
-    },
-  ]);
-
-  if ( basePrompt.use ) {
-    const pathPrompt = await prompt([
-      {
-        type: 'confirm',
-        name: `forceBuild`,
-        message: `${colors.cyan(`force production build if eslint results in errors?`)}`,
-        initial: true,
-      },
-    ]);
-
-    config['eslint'] = {
-      useEslint: true,
-      forceBuildIfError: pathPrompt.forceBuild,
-    };
-  } else {
-    config['eslint'] = {
-      useEslint: false,
-    };
-  }
-
-  return config;
-}
-
-
-
-
-
-export const handleStylelint = async (config: ConfigSettings) => {
-  
-  const basePrompt = await prompt([
-    {
-      type: 'confirm',
-      name: 'use',
-      message: `${colors.blue(`Use StyleLint?`)}`,
-      initial: true,
-    },
-  ]);
-
-  if ( basePrompt.use ) {
-    const pathPrompt = await prompt([
-      {
-        type: 'confirm',
-        name: `forceBuild`,
-        message: `${colors.cyan(`force production build if eslint results in errors?`)}`,
-        initial: true,
-      },
-    ]);
-
-    config['stylelint'] = {
-      useStyleLint: true,
-      forceBuildIfError: pathPrompt.forceBuild,
-    };
-  } else {
-    config['stylelint'] = {
-      useStyleLint: false,
-    };
-  }
-
-  return config;
-}
 
 
 
