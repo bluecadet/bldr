@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { bldr, cleanup, exists, read, setup, write } from './helpers.js';
 
@@ -304,5 +307,56 @@ describe('wp-theme: theme, storybook, and editor asset groups', () => {
     it('builds every asset group', () => {
       for (const file of outputs) assert.ok(exists(b.dir, `${theme}/${file}`), `missing ${file}`);
     });
+  });
+});
+
+
+describe('output paths: a repo cannot redirect writes through symlinks', () => {
+  const theme = 'web/themes/custom/example';
+  const ctx = {};
+
+  before(() => {
+    // Victim files live outside the project, like ~/.ssh/authorized_keys would
+    ctx.outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bldr-outside-')));
+    ctx.victim = path.join(ctx.outside, 'victim.txt');
+  });
+  after(() => cleanup(ctx.outside));
+
+  /** Fixture with `link` (relative to the project) pointing at `target`; skips where symlinks need admin (Windows) */
+  const withSymlink = (t, link, target, type) => {
+    const dir = setup('drupal-sdc');
+    t.after(() => cleanup(dir));
+    try {
+      fs.symlinkSync(target, path.join(dir, link), type);
+    } catch (error) {
+      if ( error.code === 'EPERM' ) return t.skip('creating symlinks needs elevated rights here');
+      throw error;
+    }
+    return dir;
+  };
+
+  for (const [name, output] of [['css', 'card.css'], ['js', 'card.js']]) {
+    it(`refuses to write SDC ${name} through a committed symlink`, (t) => {
+      fs.writeFileSync(ctx.victim, 'original');
+      const dir = withSymlink(t, `${theme}/components/card/${output}`, ctx.victim, 'file');
+      if ( !dir ) return;
+
+      const r = bldr(dir, 'build');
+      assert.notEqual(r.code, 0, r.out);
+      assert.match(r.out, /refusing to write .* it is a symlink/);
+      assert.equal(fs.readFileSync(ctx.victim, 'utf8'), 'original');
+    });
+  }
+
+  it('warns, but still builds, when an output directory resolves outside the project', (t) => {
+    const dist = path.join(ctx.outside, 'dist');
+    fs.mkdirSync(dist, { recursive: true });
+    const dir = withSymlink(t, `${theme}/assets/dist`, dist, 'dir');
+    if ( !dir ) return;
+
+    const r = bldr(dir, 'build');
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /writing outside the project/);
+    assert.ok(fs.existsSync(path.join(dist, 'css', 'main.css')));
   });
 });

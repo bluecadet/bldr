@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { logSuccess, logError } from '../utils/loggers.js';
 import { ensureDirectory } from '../utils/ensureDirectory.js';
+import { checkOutputPath } from '../utils/checkOutputPath.js';
 
 export class SassProvider {
 
@@ -111,9 +112,11 @@ export class SassProvider {
 
       if ( result?.sourceMap ) {
         cssString += `\n\n/*# sourceMappingURL=${cleanName}.css.map */`;
+        checkOutputPath(path.join(dest, `${cleanName}.css.map`));
         fs.writeFileSync(path.join(dest, `${cleanName}.css.map`), JSON.stringify(result.sourceMap));
       }
 
+      checkOutputPath(path.join(dest, `${cleanName}.css`));
       fs.writeFileSync(path.join(dest, `${cleanName}.css`), cssString);
 
       // Clock the time it took to process     

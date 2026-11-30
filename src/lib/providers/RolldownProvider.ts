@@ -5,6 +5,7 @@ import path from 'node:path';
 import { BldrConfig } from '../BldrConfig.js';
 import type { ProcessAsset } from '../@types/configTypes.js';
 import { ensureDirectory } from '../utils/ensureDirectory.js';
+import { checkOutputPath } from '../utils/checkOutputPath.js';
 import { logAction, logError, logSuccess } from '../utils/loggers.js';
 
 /**
@@ -70,6 +71,7 @@ export class RolldownProvider {
       await ensureDirectory(dest);
 
       if ( isSDC && sdc.bundle === false ) {
+        checkOutputPath(file);
         fs.copyFileSync(src, file);
         logAction('rolldown', `sdcOptions.bundle is false, copied ${filename}`);
         return;
@@ -95,6 +97,10 @@ export class RolldownProvider {
         output.format = sdc.format ?? 'es';
         if ( isDev || sdc.minify === false ) output.minify = false;
       }
+
+      // With `file` set Rolldown writes one bundle plus its sourcemap, so these are the only outputs
+      checkOutputPath(file);
+      checkOutputPath(`${file}.map`);
 
       const bundle = await rolldown(input);
       try {
