@@ -84,6 +84,19 @@ describe('dev watch mode (drupal-sdc)', { timeout: 120_000 }, () => {
     }
   });
 
+  it('routes an SDC file and a theme file edited at the same moment to their own rebuilds', async () => {
+    // Both events start while the other's onChange hook is still running.
+    append(ctx.dir, `${theme}/components/card/assets/card.css`, '\n.same-moment-card { color: red; }\n');
+    append(ctx.dir, `${theme}/assets/src/css/main.css`, '\n.same-moment-theme { color: red; }\n');
+    const outputHas = (file, token) => () => {
+      try { return read(ctx.dir, file).includes(token); } catch { return false; }
+    };
+    assert.ok(await waitFor(outputHas(`${theme}/components/card/card.css`, '.same-moment-card')),
+      `SDC file was not rebuilt:\n${ctx.dev.output()}`);
+    assert.ok(await waitFor(outputHas(`${theme}/assets/dist/css/main.css`, '.same-moment-theme')),
+      `theme file was not rebuilt:\n${ctx.dev.output()}`);
+  });
+
   it('rebuilds all SDC css when an sdc.css.prepend file changes', async () => {
     await editAndExpect(`${theme}/assets/src/css/base/breakpoints.css`, '\n.watch-breakpoint { --x: 1; }\n',
       `${theme}/components/card/card.css`, '.watch-breakpoint');
@@ -123,10 +136,11 @@ export default bldrConfig({
   watchPaths: ['src'],
   browsersync: { disable: true },
   onChange: async (file) => {
-    fs.appendFileSync('fn-change.log', file + '\\n');
+    fs.appendFileSync('fn-change.log', 'start ' + file + '\\n');
     // Write after a formatter-like delay, outside chokidar's same-path event throttle
     await new Promise((r) => setTimeout(r, 300));
     fs.writeFileSync(file, fs.readFileSync(file));
+    fs.appendFileSync('fn-change.log', 'end ' + file + '\\n');
     throw new Error('hook exploded');
   },
 });
@@ -141,30 +155,46 @@ export default bldrConfig({
     cleanup(ctx.dir);
   });
 
+  const log = () => read(ctx.dir, 'fn-change.log').trim().split('\n');
+  const runs = () => log().filter((line) => line.startsWith('start ')).length;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const rebuiltWith = (token) => waitFor(() => {
+    try { return read(ctx.dir, 'dist/css/main.css').includes(token); } catch { return false; }
+  });
+
   it('calls the function with the absolute path, and a throwing hook never blocks the rebuild', async () => {
     append(ctx.dir, 'src/css/main.css', '\n.fn-hook { color: red; }\n');
-    const rebuilt = await waitFor(() => {
-      try { return read(ctx.dir, 'dist/css/main.css').includes('.fn-hook'); } catch { return false; }
-    });
-    assert.ok(rebuilt, `css was not rebuilt:\n${ctx.dev.output()}`);
-    assert.ok(read(ctx.dir, 'fn-change.log').split('\n').includes(path.join(ctx.dir, 'src/css/main.css')));
+    assert.ok(await rebuiltWith('.fn-hook'), `css was not rebuilt:\n${ctx.dev.output()}`);
+    assert.ok(log().includes(`start ${path.join(ctx.dir, 'src/css/main.css')}`));
     assert.match(ctx.dev.output(), /hook exploded/);
     assert.equal(ctx.dev.proc.exitCode, null, ctx.dev.output());
   });
 
   it('does not loop when the hook rewrites the file it was given', async () => {
-    await new Promise((r) => setTimeout(r, 3_000)); // let any echo events arrive
-    const runs = read(ctx.dir, 'fn-change.log').trim().split('\n').length;
-    assert.ok(runs <= 2, `hook ran ${runs} times for one edit (looping):\n${ctx.dev.output()}`);
+    await sleep(3_000); // let any echo events arrive
+    assert.ok(runs() <= 2, `hook ran ${runs()} times for one edit (looping):\n${ctx.dev.output()}`);
   });
 
   it('still runs the hook for a real edit after that', async () => {
-    const before = read(ctx.dir, 'fn-change.log').trim().split('\n').length;
+    const before = runs();
     append(ctx.dir, 'src/css/main.css', '\n.second-edit { color: blue; }\n');
-    const rebuilt = await waitFor(() => {
-      try { return read(ctx.dir, 'dist/css/main.css').includes('.second-edit'); } catch { return false; }
-    });
-    assert.ok(rebuilt, `second edit was not rebuilt:\n${ctx.dev.output()}`);
-    assert.ok(read(ctx.dir, 'fn-change.log').trim().split('\n').length > before, 'hook did not run for the real edit');
+    assert.ok(await rebuiltWith('.second-edit'), `second edit was not rebuilt:\n${ctx.dev.output()}`);
+    assert.ok(runs() > before, 'hook did not run for the real edit');
+  });
+
+  it('never runs two hooks on the same file at once, and keeps the latest edit', async () => {
+    await sleep(1_000); // let the previous test's hook finish
+    append(ctx.dir, 'src/css/main.css', '\n.burst-one { color: red; }\n');
+    await sleep(50); // second save lands while the first hook is still running
+    append(ctx.dir, 'src/css/main.css', '\n.burst-two { color: red; }\n');
+    assert.ok(await rebuiltWith('.burst-two'), `latest edit was not rebuilt:\n${ctx.dev.output()}`);
+    await sleep(1_500); // let queued work settle
+
+    let running = 0;
+    for (const line of log()) {
+      running += line.startsWith('start ') ? 1 : -1;
+      assert.ok(running <= 1, `hooks overlapped on one file:\n${log().join('\n')}`);
+    }
+    assert.match(read(ctx.dir, 'src/css/main.css'), /\.burst-two/, 'a hook overwrote the latest edit');
   });
 });

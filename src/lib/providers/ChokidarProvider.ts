@@ -28,9 +28,10 @@ export class ChokidarProvider {
   private Postcss: PostcssProvider;
   private Sass: SassProvider;
   private Browsersync: BrowsersyncProvider;
-  private isSDCFile: boolean = false;
   /** File content each onChange hook run left behind, keyed by absolute path */
   private hookResults = new Map<string, string | null>();
+  /** Tail of each file's change queue, keyed by absolute path */
+  private changeQueue = new Map<string, Promise<void>>();
   private SDCAssetDepBuildMessage: string = '[building sdc dependency assets]';
   private SDCAssetDepDoneMessage: string = '[building sdc asset]';
 
@@ -177,12 +178,33 @@ export class ChokidarProvider {
 
   /**
    * @method #changeFile
-   * @description Handles file changes in Chokidar
-   * @param {string} filepath - The path to the file that changed
-   * @returns {Promise<void>}
-   * @memberof ChokidarProvider
+   * @description Queue a change: events for the same file run one at a time (hook, then
+   * rebuild), so a slow onChange hook never overlaps itself or overwrites a newer save.
+   * Each queued event re-checks against the previous hook's result, so a hook's own write
+   * is skipped and a real edit still runs. Different files still build in parallel.
    */
-  async #changeFile(filepath: string) {
+  #changeFile(filepath: string): Promise<void> {
+    const key  = path.resolve(filepath);
+    const prev = this.changeQueue.get(key) ?? Promise.resolve();
+    const run  = prev
+      .then(() => this.#handleChange(filepath))
+      .catch((error) => logWarn('bldr', `${error}`));
+
+    this.changeQueue.set(key, run);
+    run.then(() => {
+      if ( this.changeQueue.get(key) === run ) this.changeQueue.delete(key);
+    });
+
+    return run;
+  }
+
+
+  /**
+   * @method #handleChange
+   * @description Handles a single file change: optional onChange hook, then rebuild
+   * @param {string} filepath - The path to the file that changed
+   */
+  async #handleChange(filepath: string) {
 
     const ext = path.extname(filepath).replace('.', '');
 
@@ -192,10 +214,10 @@ export class ChokidarProvider {
       return;
     }
 
-    this.#checkIsSDCFile(filepath);
+    const isSDCFile = this.#checkIsSDCFile(filepath);
 
     // Ignore files that are SDC files but are not in the SDC asset subdirectory
-    if ( this.isSDCFile && !path.dirname(filepath).endsWith(this.bldrConfig.sdcAssetSubDirectory) ) {
+    if ( isSDCFile && !path.dirname(filepath).endsWith(this.bldrConfig.sdcAssetSubDirectory) ) {
       return;
     }
 
@@ -207,7 +229,7 @@ export class ChokidarProvider {
     // Process css files
     if ( (ext === 'css') || (ext === 'pcss') ) {
 
-      if ( this.isSDCFile && this.bldrConfig.sdcProcessAssetGroups.css?.[filepath] ) {
+      if ( isSDCFile && this.bldrConfig.sdcProcessAssetGroups.css?.[filepath] ) {
         if ( this.bldrConfig?.sdcAssetDependencies?.css || this.bldrConfig?.sdcAssetDependencies?.sass ) {
           logGrayText(this.SDCAssetDepBuildMessage);
           if ( this.bldrConfig?.sdcAssetDependencies?.css ) {
@@ -239,7 +261,7 @@ export class ChokidarProvider {
     // Process sass files
     if ( (ext === 'sass' || ext === 'scss') && this.Sass ) {
       
-      if ( this.isSDCFile && this.bldrConfig.sdcProcessAssetGroups.sass?.[filepath] ) {
+      if ( isSDCFile && this.bldrConfig.sdcProcessAssetGroups.sass?.[filepath] ) {
         if ( this.bldrConfig?.sdcAssetDependencies?.css || this.bldrConfig?.sdcAssetDependencies?.sass ) {
           logGrayText(this.SDCAssetDepBuildMessage);
           if ( this.bldrConfig?.sdcAssetDependencies?.css ) {
@@ -268,7 +290,7 @@ export class ChokidarProvider {
     // Process js files
     if ( (ext === 'js' || ext === 'ts') && this.Rolldown ) {
 
-      if ( this.isSDCFile && this.bldrConfig.sdcProcessAssetGroups.js?.[filepath] ) {
+      if ( isSDCFile && this.bldrConfig.sdcProcessAssetGroups.js?.[filepath] ) {
         if ( this.bldrConfig?.sdcAssetDependencies?.js ) {
           logGrayText(this.SDCAssetDepBuildMessage);
           for (const dep in this.bldrConfig.sdcAssetDependencies.js) {
@@ -325,18 +347,7 @@ export class ChokidarProvider {
    * @memberof ChokidarProvider
    */
   #checkIsSDCFile(filepath: string): boolean {
-    this.isSDCFile = false;
-
-    if ( this.bldrConfig?.sdcPaths ) {
-      for (const file of this.bldrConfig.sdcPaths) {
-        if (this.#isChildOfDir(filepath, file)) {
-          this.isSDCFile = true;
-          break;
-        }
-      }
-    }
-
-    return this.isSDCFile;
+    return (this.bldrConfig?.sdcPaths ?? []).some((dir: string) => this.#isChildOfDir(filepath, dir));
   }
 
 
