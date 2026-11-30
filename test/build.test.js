@@ -211,6 +211,23 @@ describe('drupal-sdc: theme assets + single directory components', () => {
       assert.match(read(b.dir, `${theme}/components/hero/hero.css`), /\.hero \.title\{font-size:2rem\}/);
     });
 
+    it('wraps SDC css with sdc.css.prepend and append files, in order', () => {
+      const css = read(b.dir, `${theme}/components/card/card.css`);
+      const [before, card, after] = ['.sdc-prepended-breakpoints', '.card', '.sdc-appended-utilities'].map((s) => css.indexOf(s));
+      assert.ok(before >= 0 && card > before && after > card, `unexpected order:\n${css}`);
+    });
+
+    it('keeps a component\'s leading @import first, prepending after it', () => {
+      const css = read(b.dir, `${theme}/components/promo/promo.css`);
+      const [imp, before, promo] = ["@import 'shared/promo-tokens.css'", '.sdc-prepended-breakpoints', '.promo'].map((s) => css.indexOf(s));
+      assert.ok(imp >= 0 && before > imp && promo > before, `unexpected order:\n${css}`);
+    });
+
+    it('does not wrap theme css or SDC sass', () => {
+      assert.doesNotMatch(read(b.dir, `${theme}/assets/dist/css/main.css`), /sdc-prepended|sdc-appended/);
+      assert.doesNotMatch(read(b.dir, `${theme}/components/hero/hero.css`), /sdc-prepended|sdc-appended/);
+    });
+
     it('builds SDC js in sdcOptions.format (es)', () => {
       const js = read(b.dir, `${theme}/components/card/card.js`);
       assert.match(js, /card-ready/);

@@ -159,6 +159,13 @@ export class ChokidarProvider {
   }
 
 
+  #isSDCCssWrapper(filepath: string): boolean {
+    const wrap = this.bldrConfig.userConfig?.sdc?.css;
+    const file = path.resolve(filepath);
+    return [...(wrap?.prepend ?? []), ...(wrap?.append ?? [])].some((f) => path.resolve(f) === file);
+  }
+
+
   #readOrNull(file: string): string | null {
     try {
       return fs.readFileSync(file, 'utf8');
@@ -218,6 +225,9 @@ export class ChokidarProvider {
         await this.Postcss.buildAssetGroup(this.bldrConfig.sdcProcessAssetGroups.css[filepath]);
       } else if ( this.bldrConfig.processAssetGroups.css?.[filepath] ) {
         await this.Postcss.buildAssetGroup(this.bldrConfig.processAssetGroups.css[filepath]);
+      } else if ( this.#isSDCCssWrapper(filepath) ) {
+        // An sdc.css.prepend/append file is inlined into every SDC css file: rebuild them all
+        await this.Postcss.buildProcessBundle();
       } else {
         await this.Postcss.buildProcessAssetGroupsBundle();
       }

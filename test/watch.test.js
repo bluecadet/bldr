@@ -84,6 +84,11 @@ describe('dev watch mode (drupal-sdc)', { timeout: 120_000 }, () => {
     }
   });
 
+  it('rebuilds all SDC css when an sdc.css.prepend file changes', async () => {
+    await editAndExpect(`${theme}/assets/src/css/base/breakpoints.css`, '\n.watch-breakpoint { --x: 1; }\n',
+      `${theme}/components/card/card.css`, '.watch-breakpoint');
+  });
+
   it('passes the path to a string hook as data, never as shell syntax', async () => {
     const file = `${theme}/assets/src/css/odd $(touch INJECTED) & name.css`;
     write(ctx.dir, file, '.odd { color: red; }\n');

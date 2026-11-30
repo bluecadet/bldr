@@ -179,7 +179,17 @@ export interface BldrSDCSettings {
     sass?: Array<AssetObject>;
   };
 
-
+  /**
+   * @description Files inlined into every SDC css/pcss file before postcss runs, e.g. shared
+   * breakpoints or custom media so components don't each need an `@import` with a relative path.
+   * Paths are relative to the project root. Contents are pasted as-is, so keep these files
+   * self-contained (relative `@import`s inside them would resolve from the component).
+   * Changing one of these files rebuilds all SDC css in `bldr dev`.
+   */
+  css?: {
+    prepend?: string[];
+    append?: string[];
+  };
 }
 
 

@@ -1,0 +1,4 @@
+/* shared breakpoints, inlined into every SDC css file */
+.sdc-prepended-breakpoints {
+  --bp-tablet: 769px;
+}

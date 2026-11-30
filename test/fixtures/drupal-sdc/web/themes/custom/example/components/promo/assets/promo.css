@@ -1,0 +1,6 @@
+/* promo: starts with an @import, like a component pulling in a shared partial */
+@import 'shared/promo-tokens.css';
+
+.promo {
+  color: red;
+}

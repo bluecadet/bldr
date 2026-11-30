@@ -16,6 +16,10 @@ export default bldrConfig({
   sdc: {
     directory: `${themepath}/components`,
     assetSubDirectory: 'assets',
+    css: {
+      prepend: [`${themepath}/assets/src/css/base/breakpoints.css`],
+      append: [`${themepath}/assets/src/css/base/after.css`],
+    },
     assetDependencies: {
       css: [storybookCSS],
       sass: [themeSass],
