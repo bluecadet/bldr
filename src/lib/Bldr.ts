@@ -109,7 +109,7 @@ export class Bldr {
       console.log(`-----------------------------------------------------------------------------------------------`);
       logAction(
         'bldr',
-        '💪 Starting production build using ${this.bldrConfig?.envKey} env configuration...'
+        `💪 Starting production build using ${this.bldrConfig?.envKey} env configuration...`
       );
       console.log(`-----------------------------------------------------------------------------------------------`);
     } else {
