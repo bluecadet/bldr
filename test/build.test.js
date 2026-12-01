@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { bldr, cleanup, exists, read, setup, write } from './helpers.js';
 
@@ -304,5 +307,113 @@ describe('wp-theme: theme, storybook, and editor asset groups', () => {
     it('builds every asset group', () => {
       for (const file of outputs) assert.ok(exists(b.dir, `${theme}/${file}`), `missing ${file}`);
     });
+  });
+});
+
+
+describe('output paths: a repo cannot redirect writes through symlinks', () => {
+  const theme = 'web/themes/custom/example';
+  const ctx = {};
+
+  before(() => {
+    // Victim files live outside the project, like ~/.ssh/authorized_keys would
+    ctx.outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bldr-outside-')));
+    ctx.victim = path.join(ctx.outside, 'victim.txt');
+  });
+  after(() => cleanup(ctx.outside));
+
+  /** Fixture with `link` (relative to the project) pointing at `target`; skips where symlinks need admin (Windows) */
+  const withSymlink = (t, link, target, type, fixture = 'drupal-sdc') => {
+    const dir = setup(fixture);
+    t.after(() => cleanup(dir));
+    try {
+      fs.mkdirSync(path.dirname(path.join(dir, link)), { recursive: true });
+      fs.symlinkSync(target, path.join(dir, link), type);
+    } catch (error) {
+      if ( error.code === 'EPERM' ) return t.skip('creating symlinks needs elevated rights here');
+      throw error;
+    }
+    return dir;
+  };
+
+  for (const [name, output] of [['css', 'card.css'], ['js', 'card.js']]) {
+    it(`refuses to write SDC ${name} through a committed symlink`, (t) => {
+      fs.writeFileSync(ctx.victim, 'original');
+      const dir = withSymlink(t, `${theme}/components/card/${output}`, ctx.victim, 'file');
+      if ( !dir ) return;
+
+      const r = bldr(dir, 'build');
+      assert.notEqual(r.code, 0, r.out);
+      assert.match(r.out, /refusing to write .* it is a symlink/);
+      assert.equal(fs.readFileSync(ctx.victim, 'utf8'), 'original');
+    });
+  }
+
+  it('refuses to write a plugin-emitted asset through a symlink', (t) => {
+    fs.writeFileSync(ctx.victim, 'original');
+    const dir = withSymlink(t, 'dist/js/extra.txt', ctx.victim, 'file', 'basic');
+    if ( !dir ) return;
+    fs.writeFileSync(path.join(dir, 'bldr.config.js'), `
+      import { bldrConfig } from '@bluecadet/bldr/config';
+      const emit = { name: 'emit', generateBundle() { this.emitFile({ type: 'asset', fileName: 'extra.txt', source: 'pwned' }); } };
+      export default bldrConfig({
+        js: [{ src: 'src/js/*.js', dest: 'dist/js/' }],
+        rolldown: { plugins: [emit] },
+        browsersync: { disable: true },
+      });
+    `);
+
+    const r = bldr(dir, 'build');
+    assert.notEqual(r.code, 0, r.out);
+    assert.match(r.out, /refusing to write .*extra\.txt.* it is a symlink/);
+    assert.equal(fs.readFileSync(ctx.victim, 'utf8'), 'original');
+  });
+
+  it('ignores a symlink at the map path when no external sourcemap is written (build)', (t) => {
+    fs.writeFileSync(ctx.victim, 'original');
+    const dir = withSymlink(t, 'dist/js/main.js.map', ctx.victim, 'file', 'basic');
+    if ( !dir ) return;
+
+    const r = bldr(dir, 'build');
+    assert.equal(r.code, 0, r.out);
+    assert.ok(fs.existsSync(path.join(dir, 'dist/js/main.js')));
+    assert.equal(fs.readFileSync(ctx.victim, 'utf8'), 'original');
+  });
+
+  it('keeps the plugin write lifecycle: outputOptions can move the bundle, writeBundle still runs', (t) => {
+    const dir = setup('basic');
+    t.after(() => cleanup(dir));
+    fs.writeFileSync(path.join(dir, 'bldr.config.js'), `
+      import fs from 'node:fs';
+      import { bldrConfig } from '@bluecadet/bldr/config';
+      const move = {
+        name: 'move',
+        outputOptions(o) { return { ...o, file: 'public/app.js' }; },
+        writeBundle(o, bundle) { fs.writeFileSync('public/manifest.txt', Object.keys(bundle).join(',')); },
+      };
+      export default bldrConfig({
+        js: [{ src: 'src/js/*.js', dest: 'dist/js/' }],
+        rolldown: { plugins: [move] },
+        browsersync: { disable: true },
+      });
+    `);
+
+    const r = bldr(dir, 'build');
+    assert.equal(r.code, 0, r.out);
+    assert.ok(exists(dir, 'public/app.js'), 'bundle written where the plugin moved it');
+    assert.ok(!exists(dir, 'dist/js/main.js'), 'not at the original path');
+    assert.equal(read(dir, 'public/manifest.txt'), 'app.js');
+  });
+
+  it('warns, but still builds, when an output directory resolves outside the project', (t) => {
+    const dist = path.join(ctx.outside, 'dist');
+    fs.mkdirSync(dist, { recursive: true });
+    const dir = withSymlink(t, `${theme}/assets/dist`, dist, 'dir');
+    if ( !dir ) return;
+
+    const r = bldr(dir, 'build');
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /writing outside the project/);
+    assert.ok(fs.existsSync(path.join(dist, 'css', 'main.css')));
   });
 });

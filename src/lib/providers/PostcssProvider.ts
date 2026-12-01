@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { logError, logPostCssErrorMessage, logSuccess } from '../utils/loggers.js';
 import { ensureDirectory } from '../utils/ensureDirectory.js';
+import { checkOutputPath } from '../utils/checkOutputPath.js';
 
 // Whitespace, comments, and the statements CSS allows before style rules: @charset, @import,
 // and statement-form @layer (`@layer a, b;`, never a `@layer x { ... }` block).
@@ -171,6 +172,7 @@ export class PostcssProvider {
   
       // Write the file to the destination
       try {
+        checkOutputPath(path.join(dest, writeFileName));
         fs.writeFileSync(path.join(dest, writeFileName), postCssResult.css);
       } catch (err) {
         // Error if can't write file
@@ -184,6 +186,7 @@ export class PostcssProvider {
       if ( mapOpts ) {
         if (postCssResult.map) {
           try {
+            checkOutputPath(`${path.join(dest, writeFileName)}.map`);
             fs.writeFileSync(`${path.join(dest, writeFileName)}.map`, postCssResult.map.toString())
           } catch (err) {
             // Error if can't write file
