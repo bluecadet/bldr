@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import type { CommandSettings } from "./@types/commandSettings";
 import type { BldrRolldownSettings, BldrRollupSettings, ConfigSettings, ProcessAsset, ProcessKey, AssetObject, ProcessAssetGroup, browsersyncSettings } from "./@types/configTypes";
 import { BldrSettings } from "./BldrSettings.js";
@@ -200,12 +201,15 @@ export class BldrConfig {
     try {
       const localConfig = await import(pathToFileURL(this.bldrSettings.localConfigFilePath).href);
       this.localConfig = localConfig.default;
-    // biome-ignore lint/correctness/noUnusedVariables: error required by TS
-    } catch (error) {
-      if ( this.isDev && !this.userConfig.browsersync?.disable ) {
-        logWarn('bldr', `Missing ${this.bldrSettings.localConfigFileName} file, using defaults`);
+
+      if ( this.isDev ) {
+        logAction('bldr', `Using local ${this.bldrSettings.localConfigFileName} file, which will override ${this.bldrSettings.configFileName}`);
       }
+    } catch (error) {
       this.localConfig = null;
+      if ( fs.existsSync(this.bldrSettings.localConfigFilePath) ) {
+        logError('bldr', `Couldn't load ${this.bldrSettings.localConfigFileName}: ${error}`);
+      }
     }
 
     if ( this.isDev && this.localConfig && this.userConfig ) {

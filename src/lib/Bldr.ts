@@ -34,6 +34,7 @@ export class Bldr {
   async #initialize() {
 
     // Initialize the Bldr instance with command settings
+    logAction('bldr', 'bldr v3 awakening...');
     logAction('bldr', '...initializing providers...');
 
     await this.bldrConfig.initialize();
