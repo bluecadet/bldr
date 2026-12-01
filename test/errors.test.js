@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { bldr, cleanup, setup, write } from './helpers.js';
+import { ROOT, bldr, cleanup, setup, write } from './helpers.js';
 
 // A broken source file must fail both one-shot commands (exit 1), so CI catches it.
 const broken = {
@@ -42,5 +42,17 @@ describe('config errors', () => {
     const r = bldr(dir, 'build');
     assert.equal(r.code, 1);
     assert.match(r.out, /Missing required bldr\.config\.js/);
+  });
+});
+
+
+describe('cli', () => {
+  it('prints the package version for --version and -v', () => {
+    const { version } = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+    for (const flag of ['--version', '-v']) {
+      const r = bldr(ROOT, flag);
+      assert.equal(r.code, 0, r.out);
+      assert.equal(r.out.trim(), version);
+    }
   });
 });

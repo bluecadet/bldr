@@ -1,5 +1,6 @@
 #! /usr/bin/env node
 
+import { createRequire } from 'node:module';
 import { Command } from 'commander';
 import { CommandSettings } from './lib/@types/commandSettings.js';
 import { Bldr } from './lib/Bldr.js';
@@ -9,10 +10,13 @@ const handleInit = async (commandOptions: CommandSettings) => {
   run.default(commandOptions);
 }
 
+const { version } = createRequire(import.meta.url)('../package.json');
+
 const bldrCLI = new Command();
 
 bldrCLI
   .description('Configurable build tool for css, sass and js')
+  .version(version, '-v, --version')
   .option('-e, --env <name>', 'env key name from config')
 
 bldrCLI

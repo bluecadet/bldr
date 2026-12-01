@@ -4,6 +4,15 @@ outline: deep
 
 # Commands
 
+## Version
+
+```bash
+$ bldr --version  # or -v
+```
+
+Prints the installed bldr version.
+
+
 ## Interactive Config Setup
 
 ```bash
