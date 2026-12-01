@@ -3,10 +3,9 @@
 name: Deploy VitePress site to Pages
 
 on:
-  # Runs on pushes targeting the `main` branch. Change this to `master` if you're
-  # using the `master` branch as the default branch.
+  # Docs deploy from v3 while it's the active line; switch back to main when v3 merges.
   push:
-    branches: [main]
+    branches: [v3]
 
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
